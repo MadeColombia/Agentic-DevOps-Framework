@@ -1,0 +1,4 @@
+# What evidence a task must record before delivery.
+required: []
+#  - tests_passed
+#  - acceptance_criteria_checked

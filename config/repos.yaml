@@ -1,0 +1,6 @@
+# Product repos the framework works on (Layout B: siblings of this folder).
+# Also add each path to permissions.additionalDirectories in .claude/settings.json.
+repos: []
+#  - name: repo-a
+#    path: ../repo-a
+#    default_branch: main

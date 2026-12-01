@@ -1,0 +1,8 @@
+# External systems. Credentials come from the agent tool or MCP connectors, never from this file.
+runtime: claude-code   # claude-code | github-copilot
+issue_tracker:
+  type: jira
+docs:
+  type: confluence
+git:
+  type: github         # github | azure-devops

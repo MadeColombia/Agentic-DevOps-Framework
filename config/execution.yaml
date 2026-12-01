@@ -1,0 +1,6 @@
+# Limits and approvals for agent execution.
+approvals:
+  plan_before_code: true
+  before_pr: true
+deploy:
+  automatic: false
