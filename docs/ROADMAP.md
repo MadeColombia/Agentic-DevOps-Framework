@@ -197,7 +197,7 @@ M5  Beta Pilot on first real project & hardening
 ## Milestone Checklist
 
 - [x] M0: ADRs recorded, 4+1 skill structure & symlinks in place, roadmap aligned, `context/` gitignored
-- [ ] M1: `config/*.yaml` schemas & skill templates finalized, schema validation test passes
+- [x] M1: `config/*.yaml` schemas & skill templates finalized, schema validation test passes
 - [ ] M2: Portable gate/evidence scripts & Git hooks (+ optional Claude adapter) verified by automated tests
 - [ ] M3: Bootstrap installer, MCP catalog, `setup` skill & `README.md` verified across A/B/C/custom layouts
 - [ ] M4: `understand-and-plan`, `develop-and-validate`, `deliver`, `orchestration` & `repos.sh` complete; contract tests pass
