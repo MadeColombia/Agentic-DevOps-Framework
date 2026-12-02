@@ -1,16 +1,13 @@
-# What evidence a task must record before delivery.
-required: []
-#  - tests_passed
-#  - acceptance_criteria_checked
+# Evidence collected across phases (recorded in context/tasks/<id>/progress.md)
+# and verified before delivery (Phase 4).
 
-La evidencia debe ser entregada a lo largo de cada fase, de la siguiente manera:
-
-# What evidence a task must record before delivery.
+# Required evidence that must be present before opening a PR.
 required:
   - tests_passed
+  - lint_passed
   - acceptance_criteria_checked
 
-# Optional evidence you can collect for extra context.
+# Optional evidence collected for extra context when relevant to the task.
 optional:
   - edge_case_testing_results
   - peer_review_feedback

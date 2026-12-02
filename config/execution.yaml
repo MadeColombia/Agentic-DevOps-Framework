@@ -1,6 +1,22 @@
-# Limits and approvals for agent execution.
+# Execution policies, approval gates, and limits enforced by scripts and hooks.
+
 approvals:
-  plan_before_code: true
-  before_pr: true
+  plan_before_code: true        # Gate 1: require explicit plan approval before code edits
+  before_pr: true               # Gate 2: require explicit approval before opening a PR
+
 deploy:
-  automatic: false
+  automatic: false              # Never deploy automatically
+
+git:
+  protect_default_branch: true  # Block direct commits/pushes to repo default branches
+  use_worktrees: true           # Isolate task branches in git worktrees when supported
+
+fix_loop:
+  max_attempts: 3               # Stop and ask for human help after N failed fix attempts
+
+specs:
+  promote_on_deliver: true      # Copy approved spec from context/ to docs/specs/ on delivery
+  directory: docs/specs
+
+context:
+  directory: context            # Local, gitignored task context directory

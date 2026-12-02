@@ -1,8 +1,21 @@
-# External systems. Credentials come from the agent tool or MCP connectors, never from this file.
-runtime: claude-code   # claude-code | github-copilot
+# Team-level external systems. Populated during the `setup` interview.
+# Never store credentials, tokens, or personal runtime choices here:
+# - Credentials live in each developer's OAuth session or environment variables.
+# - Runtime choice (Claude Code, GitHub Copilot, Codex) is developer-local.
+
 issue_tracker:
-  type: jira
+  type: ""                      # jira | azure-boards | github-issues
+  project_key: ""               # e.g. PROJ
+  statuses:
+    on_hold: "Blocked"          # status used when missing info blocks a task
+    in_progress: "In Progress"
+    ready_for_review: "In Review"
+
 docs:
-  type: confluence
+  type: ""                      # confluence | repo-docs | azure-wiki | none
+  space_key: ""                 # Confluence space key or repo docs path
+
 git:
-  type: github         # github | azure-devops
+  type: ""                      # github | azure-devops
+  org: ""                       # GitHub org/owner or Azure DevOps org/project
+  pr_draft_default: false

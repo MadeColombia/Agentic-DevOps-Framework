@@ -1,6 +1,19 @@
-# Product repos the framework works on (Layout B: siblings of this folder).
-# Also add each path to permissions.additionalDirectories in .claude/settings.json.
+# Target repositories managed by the framework.
+# Populated (and auto-detected) during the `setup` interview.
+# Never commit machine-specific absolute paths or credentials to the generic framework repo.
+
+layout: ""                      # inside | alongside | single-repo | custom
 repos: []
-#  - name: repo-a
-#    path: ../repo-a
-#    default_branch: main
+
+# Example entry:
+# repos:
+#   - name: repo-a
+#     path: ../repo-a
+#     default_branch: main
+#     branch_pattern: "feature/{task_id}-{slug}"
+#     pr_template: ".github/pull_request_template.md"
+#     commands:
+#       install: ""
+#       lint: ""
+#       test: ""
+#       build: ""
