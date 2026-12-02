@@ -1,231 +1,204 @@
-# Agentic DevOps Framework: development roadmap
+# Agentic DevOps Framework: Development Roadmap
 
-Date: 2026-12-01. Status of the framework when this was written: Layout B scaffold exists (AGENTS.md, CLAUDE.md, five skill stubs, four config YAMLs, docs/specs, context/), but every skill is a `TODO`, `repos.yaml` is empty, no MCP servers are configured and the folder is not a Git repo yet.
+Date: 2026-12-02.
 
-Sources used: `../agentic-framework-context.md`, the diagram exports `UserFlow-Skill-based.png` and `UserFlow-Setup Build.png`, and the current scaffold. `WAYU.drawio` itself was not found inside the Accenture folder, so the PNG exports were used instead.
+Status: This repository is the **reusable framework product** (not a live single-project workspace). The Git repo is initialized, the 4+1 skill folder structure is in place (`.agents/skills/` symlinked from `.claude/skills/`), and architectural decisions are recorded in `docs/decisions/`. Skills, config schemas, scripts, and automated tests are still to be implemented.
 
-Tool behavior (Claude Code, Copilot, MCP servers) changes often. Before building a milestone, check the current docs linked in the context file.
-
----
-
-## How to read this roadmap
-
-The work follows the same four phases as the diagram: **Setup**, **Understand and plan**, **Develop and validate**, **Deliver**. Before those there is a short **Phase 0** to close the decisions that block everything else, and after them a **Pilot** phase where the framework is used on real tasks.
-
-Each phase lists:
-
-- **Goal**: what is true when the phase is done.
-- **Deliverables**: the files or changes to produce.
-- **Done when**: a check you can run to prove it works.
-- **Depends on**: which earlier phases must be finished.
-
-The rule of thumb: build one thin path end to end first (one repo, one Jira story, one PR), then widen it. Do not write all five skills in full before any of them has run on a real task.
+Sources used: `UserFlow-Setup Build.png`, `UserFlow-Skill-based.png`, `docs/decisions/`, and the current scaffold. Tool behavior (Claude Code, GitHub Copilot, Codex, MCP servers) changes often — verify current specs when implementing adapters and MCP catalog entries.
 
 ---
 
-## Phase 0. Decisions and repo hygiene
+## Architecture Principles
 
-**Goal:** the choices that every later phase depends on are written down.
+Recorded in `docs/decisions/`:
+- **Reusable & adaptable** ([ADR-0001](decisions/0001-reusable-framework-and-bootstrap-install.md)): no hardcoded client keys, paths, or secrets in this repo; supports Layouts A (inside), B (alongside), C (single repo), and custom paths via workspace-root linking and upgrade-safe configs.
+- **4 main skills + optional orchestrator** ([ADR-0002](decisions/0002-four-phase-skill-architecture.md)): `setup`, `understand-and-plan`, `develop-and-validate`, `deliver`, plus optional `orchestration`, each modularized internally (`templates/`, `references/`, `scripts/`) with hard stop-gates and provider-neutral steps.
+- **Per-user multi-runtime & layered gates** ([ADR-0003](decisions/0003-multi-runtime-and-layered-enforcement.md)): supports Claude Code, GitHub Copilot, and Codex on the same team; bundles an MCP catalog tailored via an interactive `setup` interview; enforces safety gates via portable scripts + Git hooks plus optional native hooks.
+- **Automated self-tests now, Beta Pilot on first project** ([ADR-0004](decisions/0004-verification-and-beta-pilot-strategy.md)): deterministic plumbing is tested in `tests/` during build; live MCP + real-project runs happen in M5.
+
+---
+
+## M0. Decisions, Repo Hygiene & Folder Structure
+
+**Goal:** Core architectural decisions are written down, the repo structure matches the 4+1 skill model, and Git ignore rules protect local context.
 
 **Deliverables**
+1. Git repository initialized and pushed with `.gitignore` covering `context/` and local worktree/settings files.
+2. `.agents/skills/` restructured into `setup`, `understand-and-plan`, `develop-and-validate`, `deliver`, and `orchestration` (with `templates/`, `references/`, `scripts/` subfolders) and symlinked in `.claude/skills/`.
+3. Top-level `scripts/`, `tests/`, and `docs/decisions/` directories created.
+4. ADRs recorded in `docs/decisions/` (`0001`–`0004`) and `docs/ROADMAP.md` aligned with them.
 
-1. Confirm **Layout B** (framework next to product repos). It is assumed by the scaffold but not confirmed.
-2. Choose the **day-one runtime**: Claude Code only, or Claude Code plus GitHub Copilot. Recommendation: Claude Code first, Copilot parity in Phase 6, because approvals can be enforced with Claude Code settings and hooks, while Copilot access to sibling repos is still unverified.
-3. Choose **one pilot product repo** and one or two real, small Jira stories to test with.
-4. Check whether the client or Accenture restricts tools (allowed MCP servers, allowed models, data rules for Jira and Confluence content).
-5. Run `git init` in the framework folder, make a first commit, and push to the team's Git host.
-6. Add `docs/decisions/` with one short file per decision (Architecture Decision Records), starting with the layout and runtime choices.
-
-**Done when:** the decisions are in `docs/decisions/`, and `git check-ignore -v context/test.md` prints the `.gitignore` rule.
+**Done when:** ADRs exist in `docs/decisions/`, all `.claude/skills/*` symlinks resolve to `SKILL.md`, and `git check-ignore -v context/test.md` prints the `.gitignore` rule.
 
 **Depends on:** nothing.
 
 ---
 
-## Phase 1. Setup works end to end
+## M1. Contracts, Config Schemas & Artifact Templates
 
-**Goal:** a developer can clone the framework, connect tools and see the skills, Jira and the pilot repo from inside the agent. This matches the "Setup" column of the diagram.
+**Goal:** Define the exact YAML config contracts and Markdown handoff templates that connect all four skills so every skill and script agrees on the same data shapes.
 
 **Deliverables**
+1. **Finalize `config/*.yaml` schemas (generic templates/defaults, zero secrets)**:
+   - `config/repos.yaml`: repo entries (`name`, `path`, `default_branch`, `branch_pattern`, `commands: {test, lint, build}`).
+   - `config/providers.yaml`: team platforms only (`issue_tracker`, `docs`, `git` with placeholder fields — no single `runtime:` lock).
+   - `config/execution.yaml`: approval gates (`plan_before_code`, `before_pr`), `deploy.automatic: false`, protected branch rules, `max_fix_attempts: 3`.
+   - `config/evidence.yaml`: valid YAML defining `required` and `optional` evidence items.
+2. **Task & delivery artifact templates** inside each skill's `templates/` folder:
+   - `understand-and-plan/templates/context.md` (sources, dates, Jira updated timestamp, Git SHA, readiness status, assumptions).
+   - `understand-and-plan/templates/spec.md` (what, why, affected files, implementation plan, testing approach, branch name, Approval Gate 1 marker).
+   - `develop-and-validate/templates/progress.md` (phase state, AC-to-evidence mapping, test results, user testing, fix attempts, Approval Gate 2 marker).
+   - `deliver/templates/pr-description.md` and Jira delivery summary format.
+3. **Automated schema validation test** in `tests/` verifying all `config/*.yaml` files parse cleanly and match expected keys.
 
-1. **Register the pilot repo**
-   - Fill `config/repos.yaml` (name, path, default branch, branch naming convention).
-   - Add the same path to `permissions.additionalDirectories` in `.claude/settings.json`.
-   - Decide which file is the source of truth. Recommendation: `repos.yaml`, with a small script that writes `additionalDirectories` from it, so the list is never kept in two places by hand.
-2. **Connect tools**
-   - Add a project `.mcp.json` (committed, no secrets) for the Atlassian MCP server (Jira and Confluence) and the Git host (GitHub or Azure DevOps).
-   - Credentials stay in each developer's own login or environment, never in the repo.
-   - Fill `config/providers.yaml` with the real values (Jira project key, Confluence space, Git org).
-3. **Apply policies and permissions**
-   - Turn `config/execution.yaml` rules into real permission settings in `.claude/settings.json` (for example deny `git push` to the default branch, deny deploy commands, ask before `gh pr create`).
-   - Remember the limit from the context file: a rule written in YAML or Markdown is only advice. Only permissions, hooks and scripts actually block an action.
-4. **Verify setup**
-   - Add `scripts/verify-setup.sh` (or a `verify` section inside the orchestration skill) that checks: skills load, YAML files parse, every repo in `repos.yaml` exists, MCP servers respond, `context/` is ignored.
-5. **README.md** with a five-minute install guide for a new developer.
+**Done when:** All four `config/*.yaml` files are valid, all templates exist in their skill folders, and the schema validation test exits with code 0.
 
-**Done when:** in Claude Code, `/skills` lists all five skills, `/mcp` shows the Atlassian and Git servers connected, the agent can read a file from the pilot repo, and it can fetch a known Jira story. The verify script exits with code 0.
-
-**Depends on:** Phase 0.
+**Depends on:** M0.
 
 ---
 
-## Phase 2. Understand and plan
+## M2. Portable Gates, Evidence Checks & Enforcement Hooks
 
-**Goal:** given a Jira key, the agent gathers context, decides if the task is ready, writes a plan and stops for approval. This matches the "Understand and plan" column.
+**Goal:** Enforce core safety policies (`plan_before_code`, `before_pr`, protected branches, required evidence) deterministically across Claude Code, GitHub Copilot, and Codex.
 
 **Deliverables**
+1. **Portable gate scripts** in `scripts/` (and `develop-and-validate/scripts/`):
+   - `scripts/gate-check.sh`: verifies Approval Gate 1 marker in `context/tasks/<id>/` before code/commit and Approval Gate 2 marker before PR creation.
+   - `develop-and-validate/scripts/check-evidence.sh`: validates `progress.md` against `config/evidence.yaml`.
+2. **Portable Git hook templates** (`pre-commit`, `pre-push`):
+   - Block direct commits/pushes to default/protected branches.
+   - Verify plan approval before committing task code.
+3. **Optional runtime-native enforcement adapter**:
+   - Claude Code `.claude/settings.json` deny/ask rules (deny push to default branch, deny deploy commands, ask before PR creation) + optional `PreToolUse` hook template.
+4. **Automated gate tests** in `tests/` simulating unapproved edits/commits, missing evidence, and direct pushes to `main` to verify every gate blocks as expected.
 
-1. **`tasks-knowledge` skill**
-   - Read the story, its epic and linked issues, relevant Confluence pages, and (optional) meeting transcripts.
-   - Save results in `context/tasks/<task-id>/context.md` with source, date, Jira "last updated" and Git commit, as described in section 8 of the context file.
-   - Reuse saved context and refresh only what changed.
-2. **`project-planning` skill**
-   - Analyze and summarize: requirements, acceptance criteria (Definition of Done), dependencies, what needs to change.
-   - **"Is the task ready?" branch**: when information is missing, list exactly what is missing and why, propose questions, and record explicit assumptions only when the user approves them.
-   - **On hold path**: when the gap is not covered, write the question on the Jira task, change its status to the blocked status your Jira uses, and stop.
-   - Prepare development: identify repo, read repo instructions and contribution guide, choose branch name, write the plan in `context/tasks/<task-id>/spec.md`.
-3. **Approval gate 1 (plan before code)**
-   - Present the plan in the format from the diagram (what, why, files, testing approach, branch name).
-   - Enforce it, do not only ask for it. Options to compare: start sessions in plan mode, or a `PreToolUse` hook that blocks file edits until an approval marker exists in `context/tasks/<task-id>/`. Confirm hook behavior in the current Claude Code docs before relying on it.
-4. **Templates** for `context.md`, `spec.md` and `progress.md`, stored inside the skill folders so the agent always uses the same shape.
+**Done when:** Automated tests prove that unapproved commits, direct default-branch pushes, and missing required evidence are blocked, while approved/valid states pass.
 
-**Done when:** on a pilot story, the agent produces `context.md` and `spec.md`, refuses to edit code before approval (test this on purpose), and on a deliberately incomplete story it asks clear questions instead of guessing.
-
-**Depends on:** Phase 1.
+**Depends on:** M1.
 
 ---
 
-## Phase 3. Develop and validate
+## M3. Bootstrap Installer, MCP Catalog & `setup` Skill
 
-**Goal:** after approval, the agent creates a branch, implements, tests and checks the acceptance criteria, looping on failures. This matches the "Develop and validate" column.
+**Goal:** Any developer can bootstrap the framework into Layouts A, B, C, or a custom path, run an interactive setup interview tailored to their runtime and providers, and verify readiness.
 
 **Deliverables**
+1. **Bootstrap script** (`scripts/install.sh`):
+   - Supports Layouts A (inside), B (alongside), C (single repo), and custom paths.
+   - Links or places runtime discovery files (`AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, `.claude/skills/`, `.github/`) at the workspace root where the developer opens their session.
+   - Configures `.git/info/exclude` (or `.gitignore`) when target repos should stay clean.
+   - Upgrade-safe: updates framework files without overwriting customized `config/*.yaml`.
+2. **Bundled MCP Catalog** in `.agents/skills/setup/references/` and `templates/`:
+   - Provider definitions for Atlassian (Jira + Confluence), GitHub, and Azure DevOps.
+   - Runtime output templates for Claude Code (`.mcp.json`), GitHub Copilot/VS Code (`.vscode/mcp.json`), and Codex (`config.toml`) using env-var placeholders or OAuth (never hardcoded secrets).
+3. **`setup` skill** (`.agents/skills/setup/SKILL.md`):
+   - Runs a two-part interactive questionnaire:
+     - *Team/project*: issue tracker, docs, git host, repos (with auto-detection of stack, test/lint/build commands, default branch, PR template), policies, and evidence.
+     - *Developer-local*: runtime(s) (Claude Code / Copilot / Codex), install layout/path, MCP config generation, and auth/env-var check.
+   - Runs `setup/scripts/verify-setup.sh` (checks skills load, YAML parses, registered repos exist, `context/` is ignored, hooks/adapters are wired).
+4. **`README.md`** with a quick-start guide for adopting teams and developers.
+5. **Automated installer & verify tests** in `tests/` running against temporary simulated A, B, C, and custom-path repositories.
 
-1. **`development-quality` skill**
-   - Create the branch using the convention from `repos.yaml`. Use a worktree under `<repo>/.claude/worktrees/` so parallel tasks do not collide.
-   - Point the worktree back to the original `context/` folder, because ignored files are not copied into new worktrees.
-   - Implement following repo standards; add or update tests; run the repo's own lint and test commands.
-   - Write the "Implementation complete" summary into `progress.md` (changes, files, tests run, results, known limitations, what could not be validated).
-2. **User testing branch**: when the task needs manual testing, the agent stops with clear test steps and waits for the result.
-3. **Fix loop** ("Gather information and fix"): on failure, review, find the cause, propose changes, apply only approved changes, re-run tests. Add a **retry limit** in `execution.yaml` (for example 3 attempts) after which the agent stops and asks for help.
-4. **`config/evidence.yaml`** filled with what must exist before delivery (for example `tests_passed`, `acceptance_criteria_checked`, `lint_passed`), and a small check script that reads it.
-5. Per-repo commands (test, lint, build) recorded in `repos.yaml` so the skill does not guess them.
+**Done when:** Automated tests pass across all four install modes (A, B, C, custom path), verify-setup exits 0, and re-running the installer preserves customized `config/*.yaml`.
 
-**Done when:** on the pilot story, the agent creates the branch in a worktree, the tests run and pass, `progress.md` maps each acceptance criterion to evidence, and a forced test failure triggers the fix loop and then the retry limit.
-
-**Depends on:** Phase 2.
+**Depends on:** M2.
 
 ---
 
-## Phase 4. Deliver, plus the two missing pieces of the flow
+## M4. Core Delivery Skills (`2`, `3`, `4`) & `orchestration`
 
-**Goal:** the agent opens a PR, documents the change and updates Jira, with a second human approval before the PR. This matches the "Deliver" column and closes the known gap in the diagram.
+**Goal:** Implement the complete, provider-neutral procedures for Phases 2–4 and optional multi-repo orchestration, aligned with the flow diagrams and internal stop-gates.
 
 **Deliverables**
+1. **`understand-and-plan` skill**:
+   - Gather context (ticket, epic, linked issues, docs/Confluence, optional transcripts) → write/refresh `context/tasks/<id>/context.md`.
+   - Readiness gate: detect gaps, propose questions, record explicitly user-approved assumptions, or post clarification to the tracker, transition to blocked/pending, assign PM/PO, and stop (`ON HOLD`).
+   - Technical planning: inspect target repo guidelines/conventions, pick branch name, write `spec.md`, present plan summary, and stop at **Approval Gate 1**.
+2. **`develop-and-validate` skill**:
+   - Create branch/worktree using `repos.yaml` convention while pointing back to shared `context/`.
+   - Implement changes, add/update tests, run configured lint/test/build commands, write implementation summary to `progress.md`.
+   - Handle manual **User Testing** handoff when required.
+   - Run root-cause **Fix Loop** on failures, stopping at `max_fix_attempts` from `execution.yaml`.
+   - Validate all required items in `config/evidence.yaml` via `check-evidence.sh`.
+3. **`deliver` skill**:
+   - Run the **9-point documentation impact review** (Architecture, User behavior, APIs, Configuration, Business rules, Security, Deployment, Developer instructions, Operations) and promote approved spec to `docs/specs/` when configured.
+   - Present PR preview, doc changes, and evidence for **Approval Gate 2**.
+   - Create PR (using repo template when present, else `deliver/templates/pr-description.md`).
+   - Update issue tracker (branch, commit SHA, PR link, summary, AC, test results, environment, evidence, doc links, limitations).
+   - Support **PR review feedback loop**: read review comments and re-enter `develop-and-validate` → re-validate → Approval Gate 2.
+4. **`orchestration` skill & `repos.sh`**:
+   - Chain phases 2 → 3 → 4, resume from `progress.md` across sessions, and coordinate multi-repo stories (linked branches/PRs, single tracker update).
+   - Implement `.agents/skills/orchestration/repos.sh` (`list`, `status`, `pull`, `sync-settings`), validated with `bash -n` and `shellcheck`.
+5. **Provider reference guides** (`references/providers/` for Jira+Confluence, GitHub, Azure DevOps) so skills stay tool-agnostic.
+6. **Automated contract tests** in `tests/` checking all `SKILL.md` frontmatter, `.claude/skills/` symlinks, template references, and `bash -n` / `shellcheck` on all scripts.
+7. **Update flow diagrams** (`WAYU.drawio` / exports) to reflect doc review before PR, Approval Gate 2, PR feedback loop, and the 4+1 skill structure.
 
-1. **Approval gate 2 (before PR)**: show the PR title, description and evidence, and wait for approval. `execution.yaml` already has `before_pr: true`; enforce it with an `ask` permission on the PR-creation command or a hook.
-2. **`delivery-documentation` skill**
-   - Create the PR with the fields from the diagram (title, description, Jira link, summary, acceptance criteria covered, testing performed and evidence, known limitations, technical notes). Use the repo's PR template when one exists.
-   - Review and documentation: check if the change affects architecture, user behavior, APIs, configuration, business rules, security, deployment, developer instructions or operations, and update the docs that need it.
-   - Promote the approved spec from `context/` to `docs/specs/` when the team wants to keep it.
-   - Update the Jira task (branch, commit SHA, PR link, summary, criteria, test results, environment, evidence, doc links, limitations).
-3. **Feedback loop**: when reviewers comment on the PR, the agent reads the comments, goes back to "Develop solution" with them as input, and repeats validation and approval 2. Decide how it is triggered (developer runs a command, or a scheduled check).
-4. **Update the diagram** (User Flow and Skill-based pages in `WAYU.drawio`) with approval 2 and the feedback loop, and with the new structure, since both pages are out of date.
+**Done when:** All 5 skills, provider references, templates, and `repos.sh` are complete and all automated framework tests pass in CI.
 
-**Done when:** the pilot story reaches "Task delivered and ready for review": a PR exists with all fields, Jira shows the links and evidence, the agent did not open the PR before approval 2, and one round of review comments was handled through the feedback loop.
-
-**Depends on:** Phase 3.
+**Depends on:** M3.
 
 ---
 
-## Phase 5. Orchestration and multi-repo
+## M5. Beta Pilot & Hardening (First Real Project)
 
-**Goal:** one command or one prompt runs the whole flow, and tasks can touch more than one repo.
+**Goal:** Validate live MCP connections, multi-runtime execution, and end-to-end delivery on a real adopting project, then harden any gaps discovered.
+
+> [!NOTE]
+> Because live MCP and real-project testing are intentionally deferred during M1–M4 ([ADR-0004](decisions/0004-verification-and-beta-pilot-strategy.md)), treat this first adoption explicitly as a **Beta Pilot**.
 
 **Deliverables**
+1. Install the framework on one pilot project using `install.sh` + `setup` (verifying client/company tool and data policies first).
+2. Run 2–3 developers (covering Claude Code, GitHub Copilot, and/or Codex) over 1–2 sprints on real stories, including:
+   - One deliberately incomplete story (verify `ON HOLD` path).
+   - One normal story end-to-end (verify Gate 1, worktree, evidence check, docs review, Gate 2, PR, tracker update).
+   - One PR review feedback round.
+   - One two-repo story (if applicable).
+3. Track simple pilot metrics (stories attempted vs. delivered, missing-info stops, review rework, gate bypasses).
+4. Harden: convert any ignored text instruction into a deterministic script/hook, fix MCP catalog quirks, and add an approval audit trail to `progress.md`.
+5. Evaluate packaging/distribution options (e.g., `ceeai/STO_agentic-tooling` / `sto` vs. standalone bootstrap script).
 
-1. **`orchestration` skill**: the "conductor" that calls the other four skills in order, decides when to read and write `context/`, and tracks state in `progress.md` so a task can be resumed in a new session.
-2. **`repos.sh`**: helpers such as `list`, `status`, `pull` and `sync-settings` (writes `additionalDirectories` from `repos.yaml`). Validate with `bash -n` and `shellcheck`.
-3. Register the remaining product repos and test a story that spans two repos (two branches, two linked PRs, one Jira update).
-4. Optional: a slash command or short alias that starts the flow from a Jira key, for example "work on US-201".
+**Done when:** A developer outside the core framework authors installs the framework from `README.md` alone and delivers a real story end-to-end.
 
-**Done when:** starting from only a Jira key, a new session completes the full flow, and a two-repo story produces two linked PRs.
-
-**Depends on:** Phase 4.
+**Depends on:** M4.
 
 ---
 
-## Phase 6. Pilot, harden and package
-
-**Goal:** the team uses it on real work, and other teams can install it.
-
-**Deliverables**
-
-1. **Pilot**: two or three developers use it for two sprints. Track simple numbers: stories attempted, stories delivered, how often the agent stopped for missing information, review rework.
-2. **Hardening**: move any rule that was ignored during the pilot from text to a hook or permission. Add an audit log (for example a hook that appends each approval to `progress.md`).
-3. **Tests for the framework itself**: a script that runs the verify checks and validates the YAML against a small schema; run it in CI on the framework repo.
-4. **GitHub Copilot parity** (if chosen in Phase 0): check that skills load from `.agents/skills/`, add `.github/copilot-instructions.md` or rely on `AGENTS.md`, and test access to sibling repos.
-5. **Layouts A and C**: document how to install into those layouts once B is stable.
-6. **Installer**: evaluate `ceeai/STO_agentic-tooling` (`sto`) for installing skills and MCP servers instead of building a new installer.
-7. **Optional Pi adapter**: following the earlier Pi review, keep the formats aligned (SKILL.md, AGENTS.md, standard MCP JSON), offer a Pi package only if someone asks for it, and skip Pi's experimental parts.
-
-**Done when:** a developer outside the core team installs the framework from the README alone and delivers a story with it.
-
-**Depends on:** Phase 5.
-
----
-
-## Dependency overview
+## Dependency Overview
 
 ```text
-Phase 0  Decisions
-   |
-Phase 1  Setup (repos, MCP, permissions, verify)
-   |
-Phase 2  Understand and plan  (+ approval gate 1)
-   |
-Phase 3  Develop and validate (+ evidence, retry limit)
-   |
-Phase 4  Deliver (+ approval gate 2, feedback loop, diagram update)
-   |
-Phase 5  Orchestration and multi-repo
-   |
-Phase 6  Pilot, harden, package (Copilot, layouts A/C, installer, Pi)
+M0  Decisions, repo hygiene & 4+1 folder structure
+ |
+M1  Config schemas & artifact templates (+ schema tests)
+ |
+M2  Portable gates, evidence checks & hooks (+ gate tests)
+ |
+M3  Bootstrap installer, MCP catalog & setup skill (+ layout tests)
+ |
+M4  Delivery skills (2, 3, 4), orchestration & repos.sh (+ contract tests)
+ |
+M5  Beta Pilot on first real project & hardening
 ```
 
-Work that can run in parallel:
-
-- Templates (`context.md`, `spec.md`, `progress.md`, PR body) can be written during Phase 1.
-- The diagram update can start as soon as approval 2 and the feedback loop are agreed, before Phase 4 is built.
-- The `repos.sh` script can be written any time after Phase 1.
-
 ---
 
-## Open decisions
+## Decisions Status
 
-| Decision | Needed by | Recommendation |
+| Decision | Status | Reference |
 |---|---|---|
-| Confirm Layout B | Phase 0 | B, matches `ceeai/home` |
-| Day-one runtime | Phase 0 | Claude Code first, Copilot in Phase 6 |
-| Which product repos to connect, and which is the pilot | Phase 0 | One small, well-tested repo with an active backlog |
-| Client or company tool restrictions | Phase 0 | Ask before connecting MCP servers to client Jira or Confluence |
-| Git host: GitHub or Azure DevOps | Phase 1 | Whatever the pilot repo uses |
-| Source of truth for the repo list | Phase 1 | `repos.yaml`, generate `additionalDirectories` from it |
-| How approval gates are enforced | Phase 2 | Hooks or permissions, not only instructions |
-| Jira status names for "on hold" and "ready for review" | Phase 2 | Read them from the real Jira workflow |
-| Retry limit in the fix loop | Phase 3 | 3 attempts, then stop and ask |
-| How the feedback loop is triggered | Phase 4 | Developer starts it manually first; automate later |
-| Is `Project-Wayu` related to this framework | Phase 6 | Keep it separate unless the team says otherwise |
-| Installer: build or reuse `sto` | Phase 6 | Evaluate `sto` first |
+| Distribution model & Layouts A/B/C/custom | Decided | [ADR-0001](decisions/0001-reusable-framework-and-bootstrap-install.md) |
+| 4 main skills + optional orchestration & Deliver order | Decided | [ADR-0002](decisions/0002-four-phase-skill-architecture.md) |
+| Per-user multi-runtime (Claude / Copilot / Codex), MCP catalog & layered gates | Decided | [ADR-0003](decisions/0003-multi-runtime-and-layered-enforcement.md) |
+| Automated framework self-tests now, Beta Pilot on first project | Decided | [ADR-0004](decisions/0004-verification-and-beta-pilot-strategy.md) |
+| Client/company MCP & data restrictions | Open (needed at M5) | Verify with adopting project before connecting client MCPs |
+| Packaging beyond bootstrap script (`sto` vs. standalone) | Open (needed at M5) | Evaluate after Beta Pilot |
 
 ---
 
-## Milestone checklist
+## Milestone Checklist
 
-- [ ] M0: decisions recorded, Git repo created
-- [ ] M1: `/skills` and `/mcp` work, pilot repo and Jira readable, verify script passes
-- [ ] M2: plan produced for a real story, code edits blocked before approval
-- [ ] M3: branch, implementation and tests in a worktree, evidence recorded
-- [ ] M4: PR opened after approval 2, Jira updated, one feedback round handled, diagram updated
-- [ ] M5: full flow from a Jira key, two-repo story works
-- [ ] M6: pilot finished, framework installable by another developer
+- [x] M0: ADRs recorded, 4+1 skill structure & symlinks in place, roadmap aligned, `context/` gitignored
+- [ ] M1: `config/*.yaml` schemas & skill templates finalized, schema validation test passes
+- [ ] M2: Portable gate/evidence scripts & Git hooks (+ optional Claude adapter) verified by automated tests
+- [ ] M3: Bootstrap installer, MCP catalog, `setup` skill & `README.md` verified across A/B/C/custom layouts
+- [ ] M4: `understand-and-plan`, `develop-and-validate`, `deliver`, `orchestration` & `repos.sh` complete; contract tests pass
+- [ ] M5: Beta Pilot completed on first real project across runtimes; framework hardened

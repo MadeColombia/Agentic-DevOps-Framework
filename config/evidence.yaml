@@ -2,3 +2,16 @@
 required: []
 #  - tests_passed
 #  - acceptance_criteria_checked
+
+La evidencia debe ser entregada a lo largo de cada fase, de la siguiente manera:
+
+# What evidence a task must record before delivery.
+required:
+  - tests_passed
+  - acceptance_criteria_checked
+
+# Optional evidence you can collect for extra context.
+optional:
+  - edge_case_testing_results
+  - peer_review_feedback
+  - performance_benchmark
