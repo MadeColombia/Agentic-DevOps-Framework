@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Portable Git pre-push hook enforcing protected-branch push blocks, Gate 1, and optional evidence checks.
+# Works identically across Claude Code, GitHub Copilot, Codex, and manual CLI usage.
+set -euo pipefail
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+resolve_framework_dir() {
+  if [ -n "${ADF_FRAMEWORK_DIR:-}" ] && [ -f "$ADF_FRAMEWORK_DIR/scripts/gate-check.sh" ]; then
+    echo "$ADF_FRAMEWORK_DIR"
+  elif [ -f "$REPO_ROOT/scripts/gate-check.sh" ]; then
+    echo "$REPO_ROOT"
+  elif [ -f "$HOOK_DIR/../gate-check.sh" ]; then
+    cd "$HOOK_DIR/../.." && pwd
+  else
+    echo ""
+  fi
+}
+
+FRAMEWORK_DIR="$(resolve_framework_dir)"
+if [ -z "$FRAMEWORK_DIR" ]; then
+  echo "ADF pre-push warning: could not locate scripts/gate-check.sh (set ADF_FRAMEWORK_DIR)." >&2
+  exit 0
+fi
+
+GATE_CHECK="$FRAMEWORK_DIR/scripts/gate-check.sh"
+CHECK_EVIDENCE="$FRAMEWORK_DIR/.agents/skills/develop-and-validate/scripts/check-evidence.sh"
+CONTEXT_DIR="${ADF_CONTEXT_DIR:-$FRAMEWORK_DIR/context}"
+CONFIG_DIR="${ADF_CONFIG_DIR:-$FRAMEWORK_DIR/config}"
+
+check_branch_and_task() {
+  local target_branch="$1"
+  if [ "${ADF_ALLOW_DEFAULT_BRANCH:-0}" != "1" ]; then
+    bash "$GATE_CHECK" branch --branch "$target_branch" --config-dir "$CONFIG_DIR"
+  fi
+
+  local task_id="${ADF_TASK_ID:-}"
+  if [ -z "$task_id" ] && [ -n "$target_branch" ]; then
+    task_id="$(printf '%s' "$target_branch" | grep -Eo '[A-Z][A-Z0-9]+-[0-9]+' | head -n 1 || true)"
+  fi
+
+  if [ -n "$task_id" ]; then
+    bash "$GATE_CHECK" gate1 "$task_id" --context-dir "$CONTEXT_DIR" --config-dir "$CONFIG_DIR"
+    if [ "${ADF_REQUIRE_EVIDENCE_ON_PUSH:-0}" = "1" ] && [ -f "$CHECK_EVIDENCE" ]; then
+      bash "$CHECK_EVIDENCE" "$task_id" --context-dir "$CONTEXT_DIR" --config-dir "$CONFIG_DIR"
+    fi
+  fi
+}
+
+found_ref=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "${local_ref:-}" ] && continue
+  found_ref=1
+  # Strip refs/heads/ prefix when pushing a branch
+  if [[ "$remote_ref" == refs/heads/* ]]; then
+    target_branch="${remote_ref#refs/heads/}"
+    check_branch_and_task "$target_branch"
+  fi
+done
+
+if [ "$found_ref" -eq 0 ]; then
+  current_branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || echo "")"
+  if [ -n "$current_branch" ]; then
+    check_branch_and_task "$current_branch"
+  fi
+fi

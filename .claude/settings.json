@@ -3,6 +3,21 @@
     "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"
   },
   "permissions": {
-    "additionalDirectories": []
+    "additionalDirectories": [],
+    "deny": [
+      "Bash(git push origin main*)",
+      "Bash(git push origin master*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(terraform apply*)",
+      "Bash(kubectl apply*)",
+      "Bash(firebase deploy*)",
+      "Bash(helm upgrade*)",
+      "Bash(gh release create*)"
+    ],
+    "ask": [
+      "Bash(gh pr create*)",
+      "Bash(az repos pr create*)"
+    ]
   }
 }

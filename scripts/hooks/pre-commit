@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Portable Git pre-commit hook enforcing branch protection and Approval Gate 1.
+# Works identically across Claude Code, GitHub Copilot, Codex, and manual CLI usage.
+set -euo pipefail
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+resolve_framework_dir() {
+  if [ -n "${ADF_FRAMEWORK_DIR:-}" ] && [ -f "$ADF_FRAMEWORK_DIR/scripts/gate-check.sh" ]; then
+    echo "$ADF_FRAMEWORK_DIR"
+  elif [ -f "$REPO_ROOT/scripts/gate-check.sh" ]; then
+    echo "$REPO_ROOT"
+  elif [ -f "$HOOK_DIR/../gate-check.sh" ]; then
+    cd "$HOOK_DIR/../.." && pwd
+  else
+    echo ""
+  fi
+}
+
+FRAMEWORK_DIR="$(resolve_framework_dir)"
+if [ -z "$FRAMEWORK_DIR" ]; then
+  echo "ADF pre-commit warning: could not locate scripts/gate-check.sh (set ADF_FRAMEWORK_DIR)." >&2
+  exit 0
+fi
+
+GATE_CHECK="$FRAMEWORK_DIR/scripts/gate-check.sh"
+CONTEXT_DIR="${ADF_CONTEXT_DIR:-$FRAMEWORK_DIR/context}"
+CONFIG_DIR="${ADF_CONFIG_DIR:-$FRAMEWORK_DIR/config}"
+
+BRANCH="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || echo "")"
+
+# 1. Block direct commits to default/protected branches unless explicitly overridden.
+if [ "${ADF_ALLOW_DEFAULT_BRANCH:-0}" != "1" ]; then
+  bash "$GATE_CHECK" branch --branch "$BRANCH" --config-dir "$CONFIG_DIR"
+fi
+
+# 2. Detect task ID from ADF_TASK_ID or branch name (e.g. feature/US-201-slug -> US-201).
+TASK_ID="${ADF_TASK_ID:-}"
+if [ -z "$TASK_ID" ] && [ -n "$BRANCH" ]; then
+  TASK_ID="$(printf '%s' "$BRANCH" | grep -Eo '[A-Z][A-Z0-9]+-[0-9]+' | head -n 1 || true)"
+fi
+
+if [ -n "$TASK_ID" ]; then
+  bash "$GATE_CHECK" gate1 "$TASK_ID" --context-dir "$CONTEXT_DIR" --config-dir "$CONFIG_DIR"
+elif [ "${ADF_REQUIRE_GATE1:-0}" = "1" ]; then
+  echo "GATE 1 BLOCKED: ADF_REQUIRE_GATE1=1 but no task ID found in ADF_TASK_ID or branch \"$BRANCH\"." >&2
+  exit 1
+fi
