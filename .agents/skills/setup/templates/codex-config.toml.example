@@ -1,0 +1,9 @@
+# Codex MCP server configuration (place in .codex/config.toml or ~/.codex/config.toml)
+# Never hardcode tokens here; export environment variables locally.
+
+[mcp_servers.atlassian]
+url = "https://mcp.atlassian.com/v2/mcp"
+
+[mcp_servers.github]
+url = "https://api.githubcopilot.com/mcp/"
+bearer_token_env_var = "GITHUB_TOKEN"

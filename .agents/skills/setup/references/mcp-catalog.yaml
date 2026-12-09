@@ -1,0 +1,39 @@
+# Bundled MCP server catalog for supported DevOps providers.
+# Never put real tokens, passwords, or client-specific URLs here.
+# Developers authenticate via browser OAuth or local environment variables.
+
+providers:
+  atlassian:
+    display_name: "Atlassian (Jira + Confluence)"
+    transport: http
+    url: "https://mcp.atlassian.com/v2/mcp"
+    auth:
+      type: oauth
+      env_vars: []
+      instructions: "Run /mcp in your runtime (or trigger OAuth on first tool call) and sign in via browser."
+
+  github:
+    display_name: "GitHub"
+    transport: http
+    url: "https://api.githubcopilot.com/mcp/"
+    auth:
+      type: env_bearer
+      env_var: GITHUB_TOKEN
+      env_vars:
+        - GITHUB_TOKEN
+      instructions: "Export GITHUB_TOKEN (fine-grained or classic PAT with repo/pull-request scope) in your local shell profile."
+
+  azure-devops:
+    display_name: "Azure DevOps (Repos, Boards, Wiki)"
+    transport: stdio
+    command: npx
+    args:
+      - "-y"
+      - "@azure-devops/mcp"
+      - "${AZURE_DEVOPS_ORG}"
+    auth:
+      type: env
+      env_vars:
+        - AZURE_DEVOPS_ORG
+        - AZURE_DEVOPS_EXT_PAT
+      instructions: "Export AZURE_DEVOPS_ORG and AZURE_DEVOPS_EXT_PAT in your local shell profile (or sign in via `az login`)."
