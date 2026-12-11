@@ -1,0 +1,8 @@
+# Saved task and repo context (internal data)
+context/
+
+# Claude Code worktrees and local settings
+.claude/worktrees/
+.claude/settings.local.json
+
+.DS_Store
