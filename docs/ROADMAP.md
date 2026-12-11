@@ -1,8 +1,8 @@
 # Agentic DevOps Framework: Development Roadmap
 
-Date: 2026-12-02.
+Date: 2026-12-09.
 
-Status: This repository is the **reusable framework product** (not a live single-project workspace). The Git repo is initialized, the 4+1 skill folder structure is in place (`.agents/skills/` symlinked from `.claude/skills/`), and architectural decisions are recorded in `docs/decisions/`. Skills, config schemas, scripts, and automated tests are still to be implemented.
+Status: This repository is the **reusable framework product** (not a live single-project workspace). **Milestones M0–M4 are complete and committed on `main`**: all 4+1 skills (`setup`, `understand-and-plan`, `develop-and-validate`, `deliver`, `orchestration`), `config/*.yaml` schemas, 5 handoff templates, portable gate/evidence scripts & Git hooks, bootstrap installer (`scripts/install.sh`), bundled MCP catalog & renderer, `repos.sh`, `README.md`, and 4 automated test suites (`./tests/run-tests.sh`) are implemented and passing. Only **M5 (Beta Pilot & Hardening)** remains.
 
 Sources used: `UserFlow-Setup Build.png`, `UserFlow-Skill-based.png`, `docs/decisions/`, and the current scaffold. Tool behavior (Claude Code, GitHub Copilot, Codex, MCP servers) changes often — verify current specs when implementing adapters and MCP catalog entries.
 
@@ -129,11 +129,10 @@ Recorded in `docs/decisions/`:
 4. **`orchestration` skill & `repos.sh`**:
    - Chain phases 2 → 3 → 4, resume from `progress.md` across sessions, and coordinate multi-repo stories (linked branches/PRs, single tracker update).
    - Implement `.agents/skills/orchestration/repos.sh` (`list`, `status`, `pull`, `sync-settings`), validated with `bash -n` and `shellcheck`.
-5. **Provider reference guides** (`references/providers/` for Jira+Confluence, GitHub, Azure DevOps) so skills stay tool-agnostic.
-6. **Automated contract tests** in `tests/` checking all `SKILL.md` frontmatter, `.claude/skills/` symlinks, template references, and `bash -n` / `shellcheck` on all scripts.
-7. **Update flow diagrams** (`WAYU.drawio` / exports) to reflect doc review before PR, Approval Gate 2, PR feedback loop, and the 4+1 skill structure.
+5. **Provider reference guides** (`understand-and-plan/references/provider-operations.md` and `deliver/references/provider-delivery.md` for Jira+Confluence, GitHub, Azure DevOps) so skills stay tool-agnostic.
+6. **Automated contract tests** in `tests/test-skills-and-repos.sh` checking all `SKILL.md` frontmatter, `.claude/skills/` symlinks, template/reference links, `bash -n` (and `shellcheck` when installed) on all scripts, and `repos.sh`.
 
-**Done when:** All 5 skills, provider references, templates, and `repos.sh` are complete and all automated framework tests pass in CI.
+**Done when:** All 5 skills, provider references, templates, and `repos.sh` are complete and all automated framework tests pass via `./tests/run-tests.sh`.
 
 **Depends on:** M3.
 
@@ -154,8 +153,9 @@ Recorded in `docs/decisions/`:
    - One PR review feedback round.
    - One two-repo story (if applicable).
 3. Track simple pilot metrics (stories attempted vs. delivered, missing-info stops, review rework, gate bypasses).
-4. Harden: convert any ignored text instruction into a deterministic script/hook, fix MCP catalog quirks, and add an approval audit trail to `progress.md`.
-5. Evaluate packaging/distribution options (e.g., `ceeai/STO_agentic-tooling` / `sto` vs. standalone bootstrap script).
+4. Harden: convert any ignored text instruction into a deterministic script/hook, fix MCP catalog quirks, and refine the `progress.md` approval audit trail based on real usage.
+5. Update external flow diagrams (`WAYU.drawio` / exports) to reflect doc review before PR, Approval Gate 2, PR feedback loop, and the 4+1 skill structure.
+6. Evaluate post-pilot enhancements: packaging/distribution (`ceeai/STO_agentic-tooling` / `sto` vs. standalone bootstrap script) and custom non-catalog MCPs (`config/mcp-extra.yaml`).
 
 **Done when:** A developer outside the core framework authors installs the framework from `README.md` alone and delivers a real story end-to-end.
 
@@ -189,6 +189,8 @@ M5  Beta Pilot on first real project & hardening
 | 4 main skills + optional orchestration & Deliver order | Decided | [ADR-0002](decisions/0002-four-phase-skill-architecture.md) |
 | Per-user multi-runtime (Claude / Copilot / Codex), MCP catalog & layered gates | Decided | [ADR-0003](decisions/0003-multi-runtime-and-layered-enforcement.md) |
 | Automated framework self-tests now, Beta Pilot on first project | Decided | [ADR-0004](decisions/0004-verification-and-beta-pilot-strategy.md) |
+| CI workflow & specialized subagents | Decided (minimal v1) | Keep CI-agnostic (`./tests/run-tests.sh`) and skip subagents in v1 for minimalism & cross-runtime portability |
+| Custom non-catalog MCPs (`config/mcp-extra.yaml`) | Deferred (post-pilot) | Revisit after M5 if teams need non-catalog MCP servers |
 | Client/company MCP & data restrictions | Open (needed at M5) | Verify with adopting project before connecting client MCPs |
 | Packaging beyond bootstrap script (`sto` vs. standalone) | Open (needed at M5) | Evaluate after Beta Pilot |
 
