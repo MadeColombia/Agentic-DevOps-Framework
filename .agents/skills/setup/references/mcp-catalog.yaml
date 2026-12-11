@@ -2,9 +2,14 @@
 # Never put real tokens, passwords, or client-specific URLs here.
 # Developers authenticate via browser OAuth or local environment variables.
 
+#
+# maps_from: provider types in config/providers.yaml (issue_tracker/docs/git .type) served by this entry.
+# native_oauth_runtimes: runtimes that sign in to this server with their own built-in OAuth (no token header).
+
 providers:
   atlassian:
     display_name: "Atlassian (Jira + Confluence)"
+    maps_from: [jira, confluence]
     transport: http
     url: "https://mcp.atlassian.com/v2/mcp"
     auth:
@@ -14,6 +19,7 @@ providers:
 
   github:
     display_name: "GitHub"
+    maps_from: [github, github-issues]
     transport: http
     url: "https://api.githubcopilot.com/mcp/"
     auth:
@@ -21,10 +27,16 @@ providers:
       env_var: GITHUB_TOKEN
       env_vars:
         - GITHUB_TOKEN
-      instructions: "Export GITHUB_TOKEN (fine-grained or classic PAT with repo/pull-request scope) in your local shell profile."
+      # GitHub's MCP server has no dynamic client registration, so Claude Code/Codex can't browser-OAuth it directly.
+      native_oauth_runtimes: [github-copilot]
+      # Prints a token after a browser sign-in (`gh auth login`). Claude Code runs it on each connect (headersHelper),
+      # so no env var is needed there; Codex still reads env_var.
+      token_command: "gh auth token"
+      instructions: "Run `gh auth login` (browser sign-in). Codex also needs `export GITHUB_TOKEN=$(gh auth token)` in your shell profile. Copilot in VS Code signs in to GitHub on its own."
 
   azure-devops:
     display_name: "Azure DevOps (Repos, Boards, Wiki)"
+    maps_from: [azure-boards, azure-wiki, azure-devops]
     transport: stdio
     command: npx
     args:

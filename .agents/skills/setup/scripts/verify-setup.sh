@@ -89,7 +89,7 @@ ruby -ryaml -rjson -e '
 
   # 3. Config YAML schemas & secret hygiene
   secret_patterns = [
-    /ghp_[A-Za-z0-9]+/,
+    /gh[pousr]_[A-Za-z0-9]+/, # ghp_ PAT, gho_ from `gh auth token`, ghu_/ghs_/ghr_ app tokens
     /github_pat_[A-Za-z0-9_]+/,
     /ATATT[A-Za-z0-9_\-=]+/,
     /sk-[A-Za-z0-9]{16,}/,
