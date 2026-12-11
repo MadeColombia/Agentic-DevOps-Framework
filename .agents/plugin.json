@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agentic-devops",
+  "version": "0.1.0",
+  "description": "Discovery preview only; workspace setup is not yet available from this plugin."
+}

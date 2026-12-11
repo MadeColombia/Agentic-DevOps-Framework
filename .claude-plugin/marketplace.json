@@ -1,0 +1,13 @@
+{
+  "name": "agentic-devops-framework",
+  "owner": {
+    "name": "Agentic DevOps Framework"
+  },
+  "plugins": [
+    {
+      "name": "agentic-devops",
+      "source": "./.agents",
+      "description": "Discovery preview only; workspace setup is not yet available from this plugin."
+    }
+  ]
+}

@@ -4,6 +4,8 @@ A reusable, runtime-agnostic DevOps workflow framework for **Claude Code**, **Gi
 
 It guides tasks from issue ticket to reviewed PR through four phase skills — **`setup`**, **`understand-and-plan`**, **`develop-and-validate`**, and **`deliver`** (plus an optional **`orchestration`** coordinator) — with portable safety gates enforced across runtimes.
 
+> The agent plugin marketplace metadata is a discovery preview only. It does not yet replace the bootstrap installer or prepare a workspace.
+
 ---
 
 ## Quick Start (5 Minutes)

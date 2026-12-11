@@ -7,6 +7,10 @@ description: Run an interactive setup interview to configure providers, MCP serv
 
 Use this skill to configure the Agentic DevOps Framework for a team workspace or an individual developer's machine after bootstrapping with `scripts/install.sh`.
 
+## Plugin discovery preview
+
+When this skill is loaded from the `agentic-devops` plugin, explain that the plugin is a discovery preview and cannot yet prepare a workspace. Stop without changing files, installing dependencies, or running the bootstrap installer. The procedure below remains for existing bootstrapped workspaces.
+
 ## Rules
 
 - **Never** write credentials, API keys, or personal access tokens into `config/*.yaml`, `.mcp.json`, `.vscode/mcp.json`, `.codex/config.toml`, or `context/`.
