@@ -3,40 +3,12 @@
 # repo auto-detection, MCP config rendering, and verify-setup.sh.
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT_DIR"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 INSTALL_SH="$ROOT_DIR/scripts/install.sh"
 VERIFY_SH="$ROOT_DIR/.agents/skills/setup/scripts/verify-setup.sh"
 DETECT_SH="$ROOT_DIR/.agents/skills/setup/scripts/detect-repo.sh"
-RENDER_MCP="$ROOT_DIR/.agents/skills/setup/scripts/render-mcp-config.sh"
-
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
-
-failures=0
-
-assert_pass() {
-  local label="$1"
-  shift
-  if "$@" >/dev/null 2>&1; then
-    echo "  PASS: $label"
-  else
-    echo "  FAIL (expected pass): $label"
-    failures=$((failures + 1))
-  fi
-}
-
-assert_fail() {
-  local label="$1"
-  shift
-  if "$@" >/dev/null 2>&1; then
-    echo "  FAIL (expected fail): $label"
-    failures=$((failures + 1))
-  else
-    echo "  PASS (failed as expected): $label"
-  fi
-}
+MCP_SH="$ROOT_DIR/.agents/skills/setup/scripts/mcp.sh"
 
 init_sample_repo() {
   local dir="$1"
@@ -55,7 +27,7 @@ for script in \
   scripts/install.sh \
   .agents/skills/setup/scripts/verify-setup.sh \
   .agents/skills/setup/scripts/detect-repo.sh \
-  .agents/skills/setup/scripts/render-mcp-config.sh; do
+  .agents/skills/setup/scripts/mcp.sh; do
   assert_pass "bash -n $script" bash -n "$script"
 done
 
@@ -152,29 +124,40 @@ assert_pass "detect-repo.sh outputs valid YAML with detected commands and PR tem
   raise "build" unless r.dig("commands", "build") == "npm run build"
 ' "$DETECTED_YAML"
 
-echo "7. Testing render-mcp-config.sh across all 3 runtimes"
+echo "7. Testing mcp.sh render across all 3 runtimes"
 CLAUDE_MCP="$CUSTOM_WS/.mcp.json"
 COPILOT_MCP="$CUSTOM_WS/.vscode/mcp.json"
 CODEX_MCP="$CUSTOM_WS/.codex/config.toml"
 
 assert_pass "Render Claude Code .mcp.json" \
-  bash "$RENDER_MCP" --runtime claude-code --providers atlassian,github,azure-devops --output "$CLAUDE_MCP"
+  bash "$MCP_SH" render --runtime claude-code --providers atlassian,github,azure-devops --output "$CLAUDE_MCP"
 assert_pass "Render GitHub Copilot .vscode/mcp.json" \
-  bash "$RENDER_MCP" --runtime github-copilot --providers atlassian,github,azure-devops --output "$COPILOT_MCP"
+  bash "$MCP_SH" render --runtime github-copilot --providers atlassian,github,azure-devops --output "$COPILOT_MCP"
 assert_pass "Render Codex .codex/config.toml" \
-  bash "$RENDER_MCP" --runtime codex --providers atlassian,github,azure-devops --output "$CODEX_MCP"
+  bash "$MCP_SH" render --runtime codex --providers atlassian,github,azure-devops --output "$CODEX_MCP"
 
 assert_pass "Claude .mcp.json has mcpServers with env placeholders" ruby -rjson -e '
   d = JSON.parse(File.read(ARGV[0]))
   raise "missing atlassian" unless d.dig("mcpServers", "atlassian", "url")
-  raise "missing github env" unless d.dig("mcpServers", "github", "headers", "Authorization") == "Bearer ${GITHUB_TOKEN}"
+  raise "github should use gh headersHelper" unless d.dig("mcpServers", "github", "headersHelper").to_s.include?("$(gh auth token)")
+  raise "github should have no static header" if d.dig("mcpServers", "github", "headers")
   raise "missing ado" unless d.dig("mcpServers", "azure-devops", "command") == "npx"
 ' "$CLAUDE_MCP"
 
-assert_pass "Copilot .vscode/mcp.json has servers with \${env:...} placeholders" ruby -rjson -e '
+mkdir -p "$TMP_DIR/fake-bin"
+printf '#!/bin/sh\necho gho_stubtoken\n' > "$TMP_DIR/fake-bin/gh"
+chmod +x "$TMP_DIR/fake-bin/gh"
+assert_pass "Claude github headersHelper prints a valid Authorization JSON" bash -c '
+  helper="$(ruby -rjson -e "print JSON.parse(File.read(ARGV[0])).dig(\"mcpServers\", \"github\", \"headersHelper\")" "$1")"
+  out="$(PATH="$2:$PATH" sh -c "$helper")"
+  ruby -rjson -e "raise ARGV[0] unless JSON.parse(ARGV[0]) == {\"Authorization\" => \"Bearer gho_stubtoken\"}" "$out"
+' _ "$CLAUDE_MCP" "$TMP_DIR/fake-bin"
+
+assert_pass "Copilot .vscode/mcp.json uses native GitHub OAuth and \${env:...} placeholders" ruby -rjson -e '
   d = JSON.parse(File.read(ARGV[0]))
   raise "missing atlassian" unless d.dig("servers", "atlassian", "url")
-  raise "missing github env" unless d.dig("servers", "github", "headers", "Authorization") == "Bearer ${env:GITHUB_TOKEN}"
+  raise "github should have no token header" if d.dig("servers", "github", "headers")
+  raise "missing ado env" unless d.dig("servers", "azure-devops", "env", "AZURE_DEVOPS_EXT_PAT") == "${env:AZURE_DEVOPS_EXT_PAT}"
 ' "$COPILOT_MCP"
 
 assert_pass "Codex config.toml has all three [mcp_servers.*] tables" ruby -e '
@@ -187,16 +170,60 @@ assert_pass "Codex config.toml has all three [mcp_servers.*] tables" ruby -e '
 assert_pass "verify-setup.sh passes with all 3 rendered MCP configs present" \
   bash "$VERIFY_SH" --workspace "$CUSTOM_WS"
 
+echo "8. Testing --from-config mapping and merge into existing MCP configs"
+MCP_TMP="$TMP_DIR/mcp-merge"
+mkdir -p "$MCP_TMP"
+printf 'issue_tracker:\n  type: jira\ndocs:\n  type: confluence\ngit:\n  type: github\n' > "$MCP_TMP/providers.yaml"
+printf 'issue_tracker:\n  type: ""\ndocs:\n  type: none\ngit:\n  type: ""\n' > "$MCP_TMP/empty-providers.yaml"
+
+assert_pass "--from-config maps jira+confluence+github to atlassian,github only" bash -c '
+  out="$(bash "$1" render --runtime claude-code --from-config "$2")"
+  ruby -rjson -e "s = JSON.parse(ARGV[0])[\"mcpServers\"].keys.sort; raise s.inspect unless s == %w[atlassian github]" "$out"
+' _ "$MCP_SH" "$MCP_TMP/providers.yaml"
+assert_fail "--from-config with no provider types fails" \
+  bash "$MCP_SH" render --runtime claude-code --from-config "$MCP_TMP/empty-providers.yaml"
+
+printf '{"mcpServers":{"mine":{"type":"http","url":"https://example.test"},"github":{"type":"http","url":"https://old"}}}\n' > "$MCP_TMP/.mcp.json"
+bash "$MCP_SH" render --runtime claude-code --from-config "$MCP_TMP/providers.yaml" --output "$MCP_TMP/.mcp.json" >/dev/null
+assert_pass "JSON merge keeps the developer's own server and replaces catalog ones" ruby -rjson -e '
+  s = JSON.parse(File.read(ARGV[0]))["mcpServers"]
+  raise "lost mine" unless s.dig("mine", "url") == "https://example.test"
+  raise "github not refreshed" unless s.dig("github", "url") == "https://api.githubcopilot.com/mcp/"
+  raise "atlassian missing" unless s["atlassian"]
+' "$MCP_TMP/.mcp.json"
+
+printf '{ not json' > "$MCP_TMP/broken.json"
+assert_fail "invalid existing JSON is refused, not overwritten" \
+  bash "$MCP_SH" render --runtime claude-code --providers github --output "$MCP_TMP/broken.json"
+assert_pass "invalid existing JSON is left untouched" grep -q '{ not json' "$MCP_TMP/broken.json"
+
+printf '[mcp_servers.mine]\nurl = "https://example.test"\n\n[mcp_servers.github]\nurl = "https://old"\n\n[mcp_servers.github.env]\nA = "b"\n' > "$MCP_TMP/config.toml"
+bash "$MCP_SH" render --runtime codex --from-config "$MCP_TMP/providers.yaml" --output "$MCP_TMP/config.toml" >/dev/null
+assert_pass "TOML merge keeps the developer's own table and rewrites catalog ones once" ruby -e '
+  s = File.read(ARGV[0])
+  raise "lost mine" unless s.include?("[mcp_servers.mine]\nurl = \"https://example.test\"")
+  raise "old github kept" if s.include?("https://old") || s.include?("[mcp_servers.github.env]")
+  raise "github count" unless s.scan("[mcp_servers.github]").size == 1
+  raise "atlassian missing" unless s.include?("[mcp_servers.atlassian]")
+' "$MCP_TMP/config.toml"
+
+echo "9. Testing mcp.sh check failure paths (offline)"
+printf 'providers:\n  local:\n    display_name: Local\n    transport: http\n    url: "http://127.0.0.1:9/mcp"\n    auth:\n      type: oauth\n' > "$MCP_TMP/unreachable-catalog.yaml"
+assert_fail "mcp.sh check fails when a server is unreachable" \
+  env ADF_MCP_CATALOG="$MCP_TMP/unreachable-catalog.yaml" bash "$MCP_SH" check --providers local
+sed 's/token_command: "gh auth token"/token_command: "true"/' .agents/skills/setup/references/mcp-catalog.yaml > "$MCP_TMP/no-token-catalog.yaml"
+assert_fail "mcp.sh check fails when GITHUB_TOKEN is missing and token_command gives nothing" \
+  env -u GITHUB_TOKEN ADF_MCP_CATALOG="$MCP_TMP/no-token-catalog.yaml" bash "$MCP_SH" check --providers github
+assert_pass "mcp.sh check never prints the token value" bash -c '
+  ! env GITHUB_TOKEN=adf_secret_marker_123 bash "$1" check --providers github 2>&1 | grep -q adf_secret_marker_123
+' _ "$MCP_SH"
+
 # Negative test: verify-setup.sh must reject a hardcoded GitHub token in .mcp.json
 printf '{"mcpServers":{"github":{"headers":{"Authorization":"Bearer ghp_1234567890abcdef"}}}}\n' > "$CLAUDE_MCP"
 assert_fail "verify-setup.sh rejects hardcoded token in .mcp.json" \
   bash "$VERIFY_SH" --workspace "$CUSTOM_WS"
+printf '{"mcpServers":{"github":{"headers":{"Authorization":"Bearer gho_1234567890abcdef"}}}}\n' > "$CLAUDE_MCP"
+assert_fail "verify-setup.sh rejects a pasted gh OAuth token (gho_) in .mcp.json" \
+  bash "$VERIFY_SH" --workspace "$CUSTOM_WS"
 
-if [ "$failures" -gt 0 ]; then
-  echo ""
-  echo "FAILED with $failures failure(s)."
-  exit 1
-fi
-
-echo ""
-echo "ALL INSTALL & SETUP CHECKS PASSED."
+finish "INSTALL & SETUP"

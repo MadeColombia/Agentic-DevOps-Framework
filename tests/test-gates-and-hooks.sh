@@ -2,53 +2,11 @@
 # Automated tests for gate-check.sh, check-evidence.sh, portable Git hooks, and Claude PreToolUse adapter.
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT_DIR"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 GATE_CHECK="$ROOT_DIR/scripts/gate-check.sh"
 CHECK_EVIDENCE="$ROOT_DIR/.agents/skills/develop-and-validate/scripts/check-evidence.sh"
 CLAUDE_HOOK="$ROOT_DIR/scripts/hooks/claude-pre-tool-use.sh"
-
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
-
-failures=0
-
-assert_pass() {
-  local label="$1"
-  shift
-  if "$@" >/dev/null 2>&1; then
-    echo "  PASS: $label"
-  else
-    echo "  FAIL (expected pass): $label"
-    failures=$((failures + 1))
-  fi
-}
-
-assert_fail() {
-  local label="$1"
-  shift
-  if "$@" >/dev/null 2>&1; then
-    echo "  FAIL (expected block/fail): $label"
-    failures=$((failures + 1))
-  else
-    echo "  PASS (blocked as expected): $label"
-  fi
-}
-
-assert_exit_code() {
-  local expected="$1"
-  local label="$2"
-  shift 2
-  local rc=0
-  "$@" >/dev/null 2>&1 || rc=$?
-  if [ "$rc" -eq "$expected" ]; then
-    echo "  PASS (exit $rc): $label"
-  else
-    echo "  FAIL (expected exit $expected, got $rc): $label"
-    failures=$((failures + 1))
-  fi
-}
 
 echo "1. Syntax & settings JSON checks"
 for script in \
@@ -286,11 +244,4 @@ assert_exit_code 2 "Claude hook blocks gh pr create when Gate 2 is unapproved (U
 assert_exit_code 0 "Claude hook allows gh pr create when Gate 2 and evidence are approved (US-201)" \
   run_claude_hook '{"tool_name":"Bash","tool_input":{"command":"gh pr create --title test"}}' ADF_TASK_ID=US-201
 
-if [ "$failures" -gt 0 ]; then
-  echo ""
-  echo "FAILED with $failures failure(s)."
-  exit 1
-fi
-
-echo ""
-echo "ALL GATE & HOOK CHECKS PASSED."
+finish "GATE & HOOK"

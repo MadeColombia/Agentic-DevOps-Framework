@@ -43,22 +43,35 @@ Consult `references/layouts-and-runtimes.md` and `references/mcp-catalog.yaml`.
    - Ensure workspace-root discovery files exist for the selected runtime(s) (re-run `scripts/install.sh` if any adapter is missing).
    - If using **Claude Code** with Layout B (`alongside`) or `custom`, ensure each registered sibling repo path is listed under `permissions.additionalDirectories` in `.claude/settings.json`.
 
-5. **Generate MCP configs from the bundled catalog**:
-   - Map the team's providers from `config/providers.yaml` to catalog entries (`atlassian`, `github`, `azure-devops`).
-   - Run `.agents/skills/setup/scripts/render-mcp-config.sh` for each selected runtime:
-     - **Claude Code** → `--runtime claude-code --output .mcp.json`
+You run every command in this step yourself. The developer only clicks through browser sign-ins and restarts the runtime when told. Never ask them to paste a token into the chat, and never print a token.
+
+5. **GitHub sign-in** (when `github` is a provider and the developer uses Claude Code or Codex; Copilot in VS Code signs in on its own):
+   - Run `gh auth status`. If `gh` is missing, tell the developer to install it (`brew install gh` on macOS) and stop here until it is.
+   - If not signed in, run `gh auth login --web --hostname github.com --git-protocol https`. Show the developer the one-time code and URL it prints; they finish in the browser. If the command cannot run in your shell (it needs a terminal), ask the developer to run that exact command in their own terminal (in Claude Code: type `! ` followed by it) and tell you when done. Re-run `gh auth status` to confirm.
+   - **Codex only**: Codex reads the token from `GITHUB_TOKEN`. With the developer's consent, append `export GITHUB_TOKEN=$(gh auth token)` to their shell profile (`~/.zshrc` or `~/.bashrc`) if it is not already there. This stores a command, not the token.
+
+6. **Generate MCP configs from the bundled catalog**:
+   - Run `.agents/skills/setup/scripts/mcp.sh render --from-config config/providers.yaml` for each selected runtime (it maps Jira/Confluence → `atlassian`, GitHub → `github`, Azure → `azure-devops`):
+     - **Claude Code** → `--runtime claude-code --output .mcp.json` (GitHub gets a `headersHelper` that runs `gh auth token` on each connect, so no env var is needed)
      - **GitHub Copilot** → `--runtime github-copilot --output .vscode/mcp.json`
      - **Codex** → `--runtime codex --output .codex/config.toml`
-   - Never inject literal tokens; rely on OAuth or environment variable placeholders (`${GITHUB_TOKEN}`, `${AZURE_DEVOPS_ORG}`, `${AZURE_DEVOPS_EXT_PAT}`).
+   - Existing files are merged: only the catalog servers are replaced, the developer's other MCP servers are kept. Show the resulting file to the developer.
+   - Never inject literal tokens; rely on OAuth, `gh auth token`, or environment variable placeholders (`${AZURE_DEVOPS_ORG}`, `${AZURE_DEVOPS_EXT_PAT}`).
 
-6. **Auth readiness & Git hooks**:
-   - Tell the developer which environment variables must be exported in their local shell profile (or how to run `/mcp` browser OAuth for Atlassian).
+7. **Live MCP check**:
+   - Run `.agents/skills/setup/scripts/mcp.sh check --from-config config/providers.yaml`. It sends a real MCP `initialize` to each server: `OK` = connected, `SIGN IN` = reachable and waiting for browser OAuth (expected for Atlassian), `FAIL` = fix and re-run (the message says how).
    - Ask whether to install portable Git hook shims (`scripts/install.sh ... --install-hooks`) in target repos to enforce protected branches and Gate 1 across all runtimes.
 
 ### Step 3 — Verify Readiness Loop (`Is everything ready?`)
 
-7. Run `.agents/skills/setup/scripts/verify-setup.sh --workspace <workspace-root>`.
-8. If verification reports any failure:
-   - Fix the failing configuration, symlink, ignore rule, or repo path.
-   - Re-run `verify-setup.sh` until it exits `0` and prints **`READY TO USE`**.
-9. Confirm with the developer that MCP servers respond in their runtime (e.g., `/mcp` in Claude Code) before starting `understand-and-plan`.
+8. Run `.agents/skills/setup/scripts/verify-setup.sh --workspace <workspace-root>`.
+   - If it reports any failure, fix the failing configuration, symlink, ignore rule, or repo path and re-run until it exits `0` and prints **`READY TO USE`**.
+9. **Restart & Atlassian sign-in** (a runtime loads new MCP servers only at startup):
+   - Tell the developer exactly what to do, then stop and wait:
+     - **Claude Code**: type `/exit`, run `claude --continue` in the same folder (this resumes this setup), approve the project MCP servers when asked, then run `/mcp` → `atlassian` → browser login.
+     - **Codex**: restart Codex in a new terminal (so `GITHUB_TOKEN` is set), then run `/mcp` and complete the Atlassian login.
+     - **Copilot (VS Code)**: open `.vscode/mcp.json`, click **Start** on each server, and accept the GitHub and Atlassian sign-in prompts.
+10. **Confirm** once the developer is back:
+   - Claude Code: run `claude mcp list` and confirm `atlassian` and `github` show `✔ Connected`. Codex: run `codex mcp list` if available.
+   - Make one read-only call per provider (list accessible Jira sites/projects, search one Confluence page, get the authenticated GitHub user) and show the results.
+   - Setup is complete; the developer can start `understand-and-plan`.

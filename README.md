@@ -86,10 +86,12 @@ It will walk you through:
    - Codex → `.codex/config.toml`
 3. **Verification**: runs `verify-setup.sh` automatically until it prints `READY TO USE`.
 
-### Step 4 — Authenticate your local tools *(never commit secrets)*
-- **Atlassian (Jira + Confluence)**: authenticate via browser OAuth in your runtime (e.g. `/mcp` in Claude Code).
-- **GitHub**: export `GITHUB_TOKEN` in your local shell profile (`~/.zshrc` / `~/.bashrc`).
+### Step 4 — Sign-ins *(the `setup` skill runs the commands; you only click through browsers)*
+- **GitHub**: the skill runs `gh auth login` (browser sign-in) for you. Claude Code then fetches the token from `gh` on each connection, so there is nothing to export. Codex also needs `export GITHUB_TOKEN=$(gh auth token)` in your shell profile; the skill offers to add it. Copilot in VS Code signs in on its own.
+- **Atlassian (Jira + Confluence)**: browser OAuth. When setup asks you to restart (`/exit`, then `claude --continue`), run `/mcp` → `atlassian` → sign in. Setup then confirms both servers are connected.
 - **Azure DevOps**: export `AZURE_DEVOPS_ORG` and `AZURE_DEVOPS_EXT_PAT` (or sign in with `az login`).
+
+Prerequisite: the [GitHub CLI](https://cli.github.com/) (`brew install gh`).
 
 ---
 

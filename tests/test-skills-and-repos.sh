@@ -3,25 +3,9 @@
 # shell syntax checks across the entire repo, and orchestration/repos.sh commands.
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT_DIR"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 REPOS_SH="$ROOT_DIR/.agents/skills/orchestration/repos.sh"
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
-
-failures=0
-
-assert_pass() {
-  local label="$1"
-  shift
-  if "$@" >/dev/null 2>&1; then
-    echo "  PASS: $label"
-  else
-    echo "  FAIL (expected pass): $label"
-    failures=$((failures + 1))
-  fi
-}
 
 echo "1. Verifying all 5 SKILL.md files are complete (no TODO stubs) and reference real files"
 ruby -ryaml -e '
@@ -150,11 +134,4 @@ assert_pass "sync-settings updates additionalDirectories while preserving deny/a
   raise "lost env" unless s.dig("env", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD") == "1"
 ' "$WS_DIR/.claude/settings.json"
 
-if [ "$failures" -gt 0 ]; then
-  echo ""
-  echo "FAILED with $failures failure(s)."
-  exit 1
-fi
-
-echo ""
-echo "ALL SKILL CONTRACT & REPOS.SH CHECKS PASSED."
+finish "SKILL CONTRACT & REPOS.SH"
