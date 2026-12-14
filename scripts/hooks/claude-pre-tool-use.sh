@@ -9,23 +9,11 @@ GATE_CHECK="$FRAMEWORK_DIR/scripts/gate-check.sh"
 CONTEXT_DIR="${ADF_CONTEXT_DIR:-$FRAMEWORK_DIR/context}"
 CONFIG_DIR="${ADF_CONFIG_DIR:-$FRAMEWORK_DIR/config}"
 
-if ! command -v ruby >/dev/null 2>&1; then
-  exit 0
-fi
-
 PAYLOAD="$(cat)"
-[ -n "$PAYLOAD" ] || exit 0
-
-PARSED="$(ruby -rjson -e '
-  data = JSON.parse(STDIN.read) rescue {}
-  tool = data["tool_name"].to_s.gsub(/[\r\n]+/, " ").strip
-  input = data["tool_input"].is_a?(Hash) ? data["tool_input"] : {}
-  cmd = input["command"].to_s.gsub(/\s+/, " ").strip
-  path = (input["file_path"] || input["path"] || "").to_s.gsub(/[\r\n]+/, " ").strip
-  puts tool
-  puts cmd
-  puts path
-' <<< "$PAYLOAD")"
+if ! PARSED="$(printf '%s' "$PAYLOAD" | bash "$FRAMEWORK_DIR/scripts/run-python.sh" "$FRAMEWORK_DIR/scripts/hooks/parse-claude-event.py")"; then
+  echo "POLICY BLOCKED: could not parse Claude tool event." >&2
+  exit 2
+fi
 
 {
   IFS= read -r TOOL_NAME || true

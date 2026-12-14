@@ -4,7 +4,7 @@ A reusable, runtime-agnostic DevOps workflow framework for **Claude Code**, **Gi
 
 It guides tasks from issue ticket to reviewed PR through four phase skills — **`setup`**, **`understand-and-plan`**, **`develop-and-validate`**, and **`deliver`** (plus an optional **`orchestration`** coordinator) — with portable safety gates enforced across runtimes.
 
-> The agent plugin marketplace metadata is a discovery preview only. It does not yet replace the bootstrap installer or prepare a workspace.
+> The agent plugin includes a workspace-preparation preview with explicit approval. It does not yet complete team configuration, install hooks, verify readiness, or replace the bootstrap installer.
 
 ---
 
@@ -136,6 +136,12 @@ From the root of the framework repository:
 ```bash
 ./tests/run-tests.sh
 ```
+
+The Python-backed gate, evidence checks, and optional Claude hook require Python with the pinned PyYAML dependency in `requirements.txt`. Until a workspace has a managed environment, point `ADF_PYTHON` at an isolated Python environment containing that dependency. These checks fail closed if the environment is unavailable. The remaining setup and orchestration helpers still require Ruby.
+
+The plugin's preparation preview requires Python 3.10 or later and explicit confirmation. It can copy bundled assets into a workspace and provision hash-locked PyYAML in `.adf/venv`, while preserving conflicting or incomplete environments. Team configuration and readiness remain incomplete.
+
+The discovery plugin bundles generated copies of shared workspace assets under `.agents/payload/`. After changing those source files, run `python scripts/build-plugin-payload.py --write` and review the generated changes. Running the command without `--write` checks for missing or stale files without changing them. The legacy installer is included temporarily for compatibility; the plugin preview does not execute it.
 
 ## Documentation
 - Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)

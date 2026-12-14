@@ -7,7 +7,7 @@
     {
       "name": "agentic-devops",
       "source": "./.agents",
-      "description": "Discovery preview only; workspace setup is not yet available from this plugin."
+      "description": "Workspace preparation preview; framework configuration and readiness are not yet available."
     }
   ]
 }
