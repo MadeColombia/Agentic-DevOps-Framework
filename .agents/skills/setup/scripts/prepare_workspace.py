@@ -297,6 +297,33 @@ def apply_plan(workspace: Path, plan: dict, desired: dict) -> None:
     replace_file(metadata, json.dumps(state, indent=2, sort_keys=True).encode("utf-8") + b"\n")
 
 
+def verify_prepared(workspace: Path, plan: dict) -> None:
+    """Verify approved writes and runtime entry points before reporting preparation."""
+    state = read_manifest(workspace)
+    if state["layout"] != plan["layout"]:
+        raise ValueError("prepared workspace layout does not match the approved plan")
+    for operation in plan["operations"]:
+        path = check_path(workspace, Path(operation["path"]))
+        if not path.is_file() or digest(path.read_bytes()) != operation["after"]:
+            raise ValueError(f"prepared file failed verification: {path}")
+    required = [Path("AGENTS.md")]
+    for skill in ("setup", "understand-and-plan", "develop-and-validate", "deliver", "orchestration"):
+        required.append(Path(".agents") / "skills" / skill / "SKILL.md")
+        if "claude-code" in plan["runtimes"]:
+            required.append(Path(".claude") / "skills" / skill / "SKILL.md")
+    if "claude-code" in plan["runtimes"]:
+        required.extend((Path("CLAUDE.md"), Path(".claude") / "settings.json"))
+    if "github-copilot" in plan["runtimes"]:
+        required.append(Path(".github") / "copilot-instructions.md")
+    for relative in required:
+        path = check_path(workspace, relative)
+        if not path.is_file():
+            raise ValueError(f"runtime discovery file is missing: {path}")
+    ignore = check_path(workspace, ignore_file(workspace, plan["layout"]))
+    if not ignore.is_file() or "context/" not in ignore.read_text(encoding="utf-8").splitlines():
+        raise ValueError(f"workspace context ignore entry is missing: {ignore}")
+
+
 def main() -> int:
     """Print the preview or apply it only with its previously approved digest."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -315,6 +342,7 @@ def main() -> int:
             if args.apply != preview_hash:
                 raise ValueError("the preview changed; review and approve the new preview")
             apply_plan(workspace, plan, desired)
+            verify_prepared(workspace, plan)
             print("WORKSPACE PREPARED; framework configuration and readiness are not yet verified.")
         else:
             print(json.dumps({"preview_hash": preview_hash, **plan}, indent=2))

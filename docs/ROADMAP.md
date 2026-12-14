@@ -2,7 +2,9 @@
 
 Date: 2026-12-02.
 
-Status: This repository is the **reusable framework product** (not a live single-project workspace). The Git repo is initialized, the 4+1 skill folder structure is in place (`.agents/skills/` symlinked from `.claude/skills/`), and architectural decisions are recorded in `docs/decisions/`. Skills, config schemas, scripts, and automated tests are still to be implemented.
+Status: This repository is the **reusable framework product** (not a live single-project workspace). The 4+1 skills, configuration schemas, scripts, and automated tests are present, with architectural decisions in `docs/decisions/`. The source checkout's Claude skill links depend on platform and Git symlink support.
+
+**Current transition:** Marketplace-first setup and Ruby removal are in progress under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md). The M3 description below records the earlier bootstrap milestone; its installer is not yet replaced. The full transition suite and live client validation remain pending.
 
 Sources used: `UserFlow-Setup Build.png`, `UserFlow-Skill-based.png`, `docs/decisions/`, and the current scaffold. Tool behavior (Claude Code, GitHub Copilot, Codex, MCP servers) changes often — verify current specs when implementing adapters and MCP catalog entries.
 
@@ -147,7 +149,7 @@ Recorded in `docs/decisions/`:
 > Because live MCP and real-project testing are intentionally deferred during M1–M4 ([ADR-0004](decisions/0004-verification-and-beta-pilot-strategy.md)), treat this first adoption explicitly as a **Beta Pilot**.
 
 **Deliverables**
-1. Install the framework on one pilot project using `install.sh` + `setup` (verifying client/company tool and data policies first).
+1. Prepare one pilot project using the completed marketplace plugin + `setup` flow (verifying client/company tool and data policies first).
 2. Run 2–3 developers (covering Claude Code, GitHub Copilot, and/or Codex) over 1–2 sprints on real stories, including:
    - One deliberately incomplete story (verify `ON HOLD` path).
    - One normal story end-to-end (verify Gate 1, worktree, evidence check, docs review, Gate 2, PR, tracker update).
@@ -155,7 +157,7 @@ Recorded in `docs/decisions/`:
    - One two-repo story (if applicable).
 3. Track simple pilot metrics (stories attempted vs. delivered, missing-info stops, review rework, gate bypasses).
 4. Harden: convert any ignored text instruction into a deterministic script/hook, fix MCP catalog quirks, and add an approval audit trail to `progress.md`.
-5. Evaluate packaging/distribution options (e.g., `ceeai/STO_agentic-tooling` / `sto` vs. standalone bootstrap script).
+5. Evaluate the marketplace distribution and migration experience against pilot feedback.
 
 **Done when:** A developer outside the core framework authors installs the framework from `README.md` alone and delivers a real story end-to-end.
 
@@ -185,12 +187,12 @@ M5  Beta Pilot on first real project & hardening
 
 | Decision | Status | Reference |
 |---|---|---|
-| Distribution model & Layouts A/B/C/custom | Decided | [ADR-0001](decisions/0001-reusable-framework-and-bootstrap-install.md) |
+| Distribution model & Layouts A/B/C/custom | Marketplace transition in progress | [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md) |
 | 4 main skills + optional orchestration & Deliver order | Decided | [ADR-0002](decisions/0002-four-phase-skill-architecture.md) |
 | Per-user multi-runtime (Claude / Copilot / Codex), MCP catalog & layered gates | Decided | [ADR-0003](decisions/0003-multi-runtime-and-layered-enforcement.md) |
 | Automated framework self-tests now, Beta Pilot on first project | Decided | [ADR-0004](decisions/0004-verification-and-beta-pilot-strategy.md) |
 | Client/company MCP & data restrictions | Open (needed at M5) | Verify with adopting project before connecting client MCPs |
-| Packaging beyond bootstrap script (`sto` vs. standalone) | Open (needed at M5) | Evaluate after Beta Pilot |
+| Marketplace adoption experience | Open (needed at M5) | Evaluate during Beta Pilot |
 
 ---
 

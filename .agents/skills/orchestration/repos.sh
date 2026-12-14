@@ -10,6 +10,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+FRAMEWORK_DIR="$(cd -P "$SCRIPT_DIR" && cd ../../.. && pwd -P)"
+RUN_PYTHON="$FRAMEWORK_DIR/scripts/run-python.sh"
 CONFIG_DIR=""
 SETTINGS_PATH=""
 
@@ -65,36 +67,17 @@ if [ ! -f "$REPOS_YAML" ]; then
   exit 1
 fi
 
-if ! command -v ruby >/dev/null 2>&1; then
-  echo "ERROR: ruby is required to parse config/repos.yaml." >&2
-  exit 1
-fi
-
-emit_repos() {
-  ruby -ryaml -e '
-    cfg = YAML.safe_load(File.read(ARGV[0])) || {}
-    repos = cfg["repos"].is_a?(Array) ? cfg["repos"] : []
-    repos.each do |r|
-      next unless r.is_a?(Hash)
-      name = r["name"].to_s.strip
-      path = r["path"].to_s.strip
-      branch = r["default_branch"].to_s.strip
-      next if name.empty? || path.empty?
-      puts "#{name}\t#{path}\t#{branch.empty? ? "main" : branch}"
-    end
-  ' "$REPOS_YAML"
-}
-
 resolve_repo_path() {
   local raw="$1"
   case "$raw" in
-    /*) echo "$raw" ;;
+    /*|[A-Za-z]:[\\/]*) echo "$raw" ;;
     *) echo "$WORKSPACE/$raw" ;;
   esac
 }
 
 case "$CMD" in
   list)
+    REPOS="$(bash "$RUN_PYTHON" "$SCRIPT_DIR/repos_config.py" list --repos "$REPOS_YAML")"
     count=0
     while IFS=$'\t' read -r name path default_branch; do
       [ -z "${name:-}" ] && continue
@@ -108,13 +91,14 @@ case "$CMD" in
         state="OK"
       fi
       printf '%s\t%s\t%s\t%s\n' "$name" "$path" "$default_branch" "$state"
-    done < <(emit_repos)
+    done <<< "$REPOS"
     if [ "$count" -eq 0 ]; then
       echo "No repositories registered in $REPOS_YAML."
     fi
     ;;
 
   status)
+    REPOS="$(bash "$RUN_PYTHON" "$SCRIPT_DIR/repos_config.py" list --repos "$REPOS_YAML")"
     count=0
     while IFS=$'\t' read -r name path default_branch; do
       [ -z "${name:-}" ] && continue
@@ -131,13 +115,14 @@ case "$CMD" in
       else
         printf '%s (%s): branch=%s dirty (%s changed)\n' "$name" "$path" "$cur_branch" "$dirty_count"
       fi
-    done < <(emit_repos)
+    done <<< "$REPOS"
     if [ "$count" -eq 0 ]; then
       echo "No repositories registered in $REPOS_YAML."
     fi
     ;;
 
   pull)
+    REPOS="$(bash "$RUN_PYTHON" "$SCRIPT_DIR/repos_config.py" list --repos "$REPOS_YAML")"
     count=0
     while IFS=$'\t' read -r name path default_branch; do
       [ -z "${name:-}" ] && continue
@@ -163,31 +148,14 @@ case "$CMD" in
         printf '%s: PULL FAILED (check remote/upstream on %s)\n' "$name" "$default_branch" >&2
         exit 1
       fi
-    done < <(emit_repos)
+    done <<< "$REPOS"
     if [ "$count" -eq 0 ]; then
       echo "No repositories registered in $REPOS_YAML."
     fi
     ;;
 
   sync-settings)
-    mkdir -p "$(dirname "$SETTINGS_PATH")"
-    ruby -ryaml -rjson -e '
-      repos_yaml, settings_path = ARGV
-      rcfg = YAML.safe_load(File.read(repos_yaml)) || {}
-      repos = rcfg["repos"].is_a?(Array) ? rcfg["repos"] : []
-      dirs = repos.map { |r| r.is_a?(Hash) ? r["path"].to_s.strip : "" }.reject(&:empty?).uniq
-
-      settings = if File.exist?(settings_path)
-                   JSON.parse(File.read(settings_path))
-                 else
-                   {}
-                 end
-      settings["permissions"] = {} unless settings["permissions"].is_a?(Hash)
-      settings["permissions"]["additionalDirectories"] = dirs
-
-      File.write(settings_path, JSON.pretty_generate(settings) + "\n")
-      puts "Synced #{dirs.length} repo path(s) to #{settings_path}"
-    ' "$REPOS_YAML" "$SETTINGS_PATH"
+    bash "$RUN_PYTHON" "$SCRIPT_DIR/repos_config.py" sync-settings --repos "$REPOS_YAML" --settings "$SETTINGS_PATH"
     ;;
 
   *)

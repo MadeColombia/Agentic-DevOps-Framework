@@ -20,8 +20,8 @@ resolve_framework_dir() {
 
 FRAMEWORK_DIR="$(resolve_framework_dir)"
 if [ -z "$FRAMEWORK_DIR" ]; then
-  echo "ADF pre-commit warning: could not locate scripts/gate-check.sh (set ADF_FRAMEWORK_DIR)." >&2
-  exit 0
+  echo "ADF pre-commit blocked: could not locate scripts/gate-check.sh (set ADF_FRAMEWORK_DIR)." >&2
+  exit 1
 fi
 
 GATE_CHECK="$FRAMEWORK_DIR/scripts/gate-check.sh"

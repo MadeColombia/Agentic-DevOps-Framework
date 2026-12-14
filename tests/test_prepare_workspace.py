@@ -3,6 +3,7 @@
 
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -70,6 +71,41 @@ class PrepareWorkspaceTests(unittest.TestCase):
         self.assertIn("WORKSPACE PREPARED", result.stdout)
         self.assertIn("not yet verified", result.stdout)
         self.assertTrue((self.root / ".agents" / "skills" / "setup" / "SKILL.md").is_file())
+
+    def test_prepared_file_verification_rejects_changes(self):
+        """Do not report preparation if an approved write was changed."""
+        plan, desired = self.plan()
+        prepare_workspace.apply_plan(self.root, plan, desired)
+        prepare_workspace.verify_prepared(self.root, plan)
+        (self.root / "AGENTS.md").write_text("changed after preparation", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "prepared file failed verification"):
+            prepare_workspace.verify_prepared(self.root, plan)
+
+    def test_helpers_survive_plugin_cache_removal(self):
+        """Run workspace-owned helpers after removing a temporary plugin copy."""
+        plugin = Path(self.temporary.name) / "plugin"
+        shutil.copytree(PLUGIN, plugin)
+        plan, desired = self.plan(plugin=plugin)
+        prepare_workspace.apply_plan(self.root, plan, desired)
+        shutil.rmtree(plugin)
+        env = os.environ.copy()
+        env["ADF_PYTHON"] = sys.executable
+        env.pop("ADF_FRAMEWORK_DIR", None)
+        bash = env.get("ADF_TEST_BASH", "bash")
+        renderer = self.root / ".agents" / "skills" / "setup" / "scripts" / "render-mcp-config.sh"
+        rendered = subprocess.run(
+            [bash, str(renderer), "--runtime", "github-copilot", "--providers", "github"],
+            env=env, text=True, capture_output=True, check=False,
+        )
+        self.assertEqual(rendered.returncode, 0, rendered.stderr)
+        self.assertIn("github", json.loads(rendered.stdout)["servers"])
+        repos = self.root / ".agents" / "skills" / "orchestration" / "repos.sh"
+        listed = subprocess.run(
+            [bash, str(repos), "list", "--workspace", str(self.root)],
+            env=env, text=True, capture_output=True, check=False,
+        )
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn("No repositories registered", listed.stdout)
 
     def test_layouts_and_runtime_adapters(self):
         """Prepare each layout and selected runtime without symbolic links."""

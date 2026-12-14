@@ -4,7 +4,13 @@ A reusable, runtime-agnostic DevOps workflow framework for **Claude Code**, **Gi
 
 It guides tasks from issue ticket to reviewed PR through four phase skills — **`setup`**, **`understand-and-plan`**, **`develop-and-validate`**, and **`deliver`** (plus an optional **`orchestration`** coordinator) — with portable safety gates enforced across runtimes.
 
-> The agent plugin includes a workspace-preparation preview with explicit approval. It does not yet complete team configuration, install hooks, verify readiness, or replace the bootstrap installer.
+> The agent plugin includes workspace preparation and a configuration interview with explicit approval. It does not yet install hooks or replace the bootstrap installer.
+
+### Marketplace transition (in progress)
+
+The planned distribution paths are a Git-backed plugin marketplace in [Claude Code](https://code.claude.com/docs/en/plugins/install), Git-source agent plugins in [VS Code/Copilot](https://code.visualstudio.com/docs/agent-customization/agent-plugins), and a Git-backed marketplace in [Codex CLI](https://developers.openai.com/plugins/build/plugins). Client-specific discovery and invocation still require live validation. Use only a trusted repository, check client and organizational policy, and use the client's existing authorized Git access for private repositories; never share credentials in chat.
+
+Plugin setup previews workspace and dependency changes before requesting confirmation. Existing conflicts require manual integration, and refreshes require explicit approval. Existing installer-linked workspaces are not automatically migrated; retain the legacy installation until a safe migration is verified.
 
 ---
 
@@ -86,7 +92,7 @@ It will walk you through:
    - Claude Code → `.mcp.json`
    - GitHub Copilot / VS Code → `.vscode/mcp.json`
    - Codex → `.codex/config.toml`
-3. **Verification**: runs `verify-setup.sh` automatically until it prints `READY TO USE`.
+3. **Verification**: checks local files and configuration, then confirms live provider and requested hook behavior before reporting readiness.
 
 ### Step 4 — Authenticate your local tools *(never commit secrets)*
 - **Atlassian (Jira + Confluence)**: authenticate via browser OAuth in your runtime (e.g. `/mcp` in Claude Code).
@@ -97,7 +103,7 @@ It will walk you through:
 
 ## Daily Usage Example
 
-Once `setup` prints `READY TO USE`, you don't need to run any helper scripts by hand — the skills and Git hooks handle them automatically.
+Once `setup` reports **framework ready**, you don't need to run any helper scripts by hand — the skills and Git hooks handle them automatically.
 
 Example starting a ticket (`US-201`) in your AI tool:
 1. **Start**: *"Use `orchestration` (or `understand-and-plan`) to work on US-201."*
@@ -137,9 +143,11 @@ From the root of the framework repository:
 ./tests/run-tests.sh
 ```
 
-The Python-backed gate, evidence checks, setup verifier, repo detection, and optional Claude hook require Python with the pinned PyYAML dependency in `requirements.txt`. Until a workspace has a managed environment, point `ADF_PYTHON` at an isolated Python environment containing that dependency. These checks fail closed if the environment is unavailable. The MCP rendering and orchestration helpers still require Ruby.
+The Python-backed gate, evidence checks, setup verifier, repo detection, MCP rendering, orchestration helper, and optional Claude hook require Python with the pinned PyYAML dependency in `requirements.txt`. Until a workspace has a managed environment, point `ADF_PYTHON` at an isolated Python environment containing that dependency. These checks fail closed if the environment is unavailable.
 
-The plugin's preparation preview requires Python 3.10 or later and explicit confirmation. It can copy bundled assets into a workspace and provision hash-locked PyYAML in `.adf/venv`, while preserving conflicting or incomplete environments. Team configuration and readiness remain incomplete.
+The legacy installer still uses Ruby to stamp the selected layout; its replacement is not yet complete.
+
+The plugin's preparation preview requires Python 3.10 or later and explicit confirmation. It can copy bundled assets into a workspace and provision hash-locked PyYAML in `.adf/venv`, while preserving conflicting or incomplete environments. The configuration interview and readiness checks have not yet been validated end-to-end.
 
 The discovery plugin bundles generated copies of shared workspace assets under `.agents/payload/`. After changing those source files, run `python scripts/build-plugin-payload.py --write` and review the generated changes. Running the command without `--write` checks for missing or stale files without changing them. The legacy installer is included temporarily for compatibility; the plugin preview does not execute it.
 

@@ -5,11 +5,11 @@ description: Run an interactive setup interview to configure providers, MCP serv
 
 # setup (Phase 1 — Setup & Configure)
 
-Use this skill to configure the Agentic DevOps Framework for a team workspace or an individual developer's machine after bootstrapping with `scripts/install.sh`.
+Use this skill to prepare and configure the Agentic DevOps Framework for a team workspace or an individual developer's machine. Existing legacy workspaces may already have been bootstrapped with `scripts/install.sh`.
 
 ## Plugin workspace preparation preview
 
-When this skill is loaded from the `agentic-devops` plugin, follow the procedure below. Workspace preparation is available as a preview, but team configuration, Git hook installation, and readiness verification are not yet implemented in the plugin. Never run the legacy bootstrap installer from the plugin or continue to the legacy procedure after this preview. The legacy procedure remains available for existing bootstrapped workspaces.
+When this skill is loaded from the `agentic-devops` plugin, follow the preparation procedure below, then continue with the team and developer configuration interview. Git hook installation is not yet implemented in the plugin. Never run the legacy bootstrap installer from the plugin. The legacy path remains available for existing bootstrapped workspaces.
 
 ### Interview and preparation
 
@@ -24,8 +24,8 @@ Use the runtime's question tool when available. Ask the developer for input rath
 4. **Python prerequisite.** Detect Python 3.10 or later using available platform commands without changing the machine. If unavailable, explain that Python and an isolated PyYAML environment are required. Offer a platform-appropriate Python installation, describe its source and system changes, and obtain separate explicit confirmation before installing it. Use only a trusted, available installer or package manager; if unavailable, declined, or unsuccessful, report the blocker and stop. Never install Python silently or ask the developer to paste credentials.
 5. **Preview changes.** Run the bundled `scripts/prepare_workspace.py` with the selected workspace, layout, and runtime identifiers (`claude-code`, `github-copilot`, `codex`), without `--apply`. Use the confirmed Python executable and argument-safe process invocation. Present the returned file operations, directories, ignore additions, managed-state file, preserved files, and conflicts. The helper does not modify the workspace during preview. If conflicts are reported, explain them and stop; never overwrite existing files or silently change layouts. A refresh requires the developer to request it explicitly, then re-run the preview with `--refresh`.
 6. **Confirm changes and dependencies.** Explain that the approved changes create workspace-owned files and that setup will create or verify `<workspace>/.adf/venv` and may contact the package index for hash-verified PyYAML wheels. Explain that pip uses isolated configuration and that existing or incomplete environments are not overwritten. If hooks were requested, reiterate that they will not be installed. Obtain explicit confirmation of the displayed workspace and dependency changes; if declined, stop without changing the workspace.
-7. **Apply.** Run the same preparation command with `--apply` and the exact `preview_hash` from the approved preview. If the preview changed, return to Step 5 and obtain fresh confirmation. After preparation succeeds, run bundled `scripts/provision_python.py --workspace <workspace> --confirmed` with the confirmed Python executable. Report any failure, including partial state, without deleting or repairing user files.
-8. **Report status and stop.** If the workspace was prepared, say **workspace prepared**, but never claim **framework ready**: team configuration, MCP setup, hook installation, and readiness verification remain pending. If provisioning failed, report that dependency setup is incomplete. Do not claim that hooks are installed or that unverified runtimes or providers work.
+7. **Apply.** Run the same preparation command with `--apply` and the exact `preview_hash` from the approved preview. If the preview changed, return to Step 5 and obtain fresh confirmation. The helper checks approved file writes, runtime discovery files, and the context ignore entry before reporting preparation. After preparation succeeds, run bundled `scripts/provision_python.py --workspace <workspace> --confirmed` with the confirmed Python executable. Report any failure, including partial state, without deleting or repairing user files.
+8. **Report status and continue.** If the workspace was prepared, say **workspace prepared**, but do not yet claim **framework ready**. If provisioning failed, report that dependency setup is incomplete and stop. Otherwise continue with the team and developer configuration interview below. Remember whether hooks were requested but not installed, and do not claim that unverified runtimes or providers work.
 
 ## Rules
 
@@ -34,6 +34,8 @@ Use the runtime's question tool when available. Ask the developer for input rath
 - Confirm auto-detected repository settings and MCP changes with the developer before writing files.
 
 ## Procedure
+
+Use the confirmed workspace as the working directory and resolve all paths below from it. Use its managed Python interpreter in `.adf/venv` (`Scripts/python.exe` on Windows or `bin/python` on Unix) for Python helpers. For an existing bootstrapped workspace, `ADF_PYTHON` may select an isolated interpreter containing the pinned dependency instead. If neither is available, report the blocker; do not claim readiness.
 
 ### Step 1 — Team & Project Interview (shared `config/*.yaml`)
 
@@ -47,7 +49,7 @@ Skip any file that is already populated unless the developer asks to reconfigure
 
 2. **Repositories (`config/repos.yaml`)**:
    - Ask which target repository path(s) to register.
-   - For each repo, run `.agents/skills/setup/scripts/detect-repo.sh <repo-path> --display-path <relative-path>` to auto-detect `default_branch`, `pr_template`, and `install`/`lint`/`test`/`build` commands.
+   - For each repo, run the managed Python interpreter with `.agents/skills/setup/scripts/detect_repo.py <repo-path> --display-path <relative-path>` to auto-detect `default_branch`, `pr_template`, and `install`/`lint`/`test`/`build` commands.
    - Show the detected YAML snippet to the developer, confirm `branch_pattern` and commands, and write it to `config/repos.yaml`.
 
 3. **Policies & evidence (`config/execution.yaml`, `config/evidence.yaml`)**:
@@ -60,25 +62,26 @@ Consult `references/layouts-and-runtimes.md` and `references/mcp-catalog.yaml`.
 
 4. **Developer runtime(s)**:
    - Ask which runtime(s) this developer uses: **Claude Code**, **GitHub Copilot**, and/or **Codex** (multiple allowed).
-   - Ensure workspace-root discovery files exist for the selected runtime(s) (re-run `scripts/install.sh` if any adapter is missing).
-   - If using **Claude Code** with Layout B (`alongside`) or `custom`, ensure each registered sibling repo path is listed under `permissions.additionalDirectories` in `.claude/settings.json`.
+   - Ensure workspace-root discovery files exist for the selected runtime(s). For plugin workspaces, re-preview workspace preparation and obtain approval before adding missing files; do not run the legacy installer.
+   - If using **Claude Code** with Layout B (`alongside`) or `custom`, ask for explicit permission before adding registered sibling paths to `permissions.additionalDirectories` in `.claude/settings.json`. Preserve existing settings.
 
 5. **Generate MCP configs from the bundled catalog**:
    - Map the team's providers from `config/providers.yaml` to catalog entries (`atlassian`, `github`, `azure-devops`).
-   - Run `.agents/skills/setup/scripts/render-mcp-config.sh` for each selected runtime:
+   - Run the managed Python interpreter with `.agents/skills/setup/scripts/render_mcp_config.py` for each selected runtime:
      - **Claude Code** → `--runtime claude-code --output .mcp.json`
      - **GitHub Copilot** → `--runtime github-copilot --output .vscode/mcp.json`
      - **Codex** → `--runtime codex --output .codex/config.toml`
    - Never inject literal tokens; rely on OAuth or environment variable placeholders (`${GITHUB_TOKEN}`, `${AZURE_DEVOPS_ORG}`, `${AZURE_DEVOPS_EXT_PAT}`).
+   - Existing identical files are preserved. If a file differs, stop and ask the developer to integrate the configuration manually; never overwrite it.
 
 6. **Auth readiness & Git hooks**:
    - Tell the developer which environment variables must be exported in their local shell profile (or how to run `/mcp` browser OAuth for Atlassian).
-   - Ask whether to install portable Git hook shims (`scripts/install.sh ... --install-hooks`) in target repos to enforce protected branches and Gate 1 across all runtimes.
+   - For plugin workspaces, report that requested portable Git hooks were not installed and that enforcement is not ready; do not claim otherwise. For an existing legacy workspace, confirm the developer's hook preferences before using the legacy installer.
 
 ### Step 3 — Verify Readiness Loop (`Is everything ready?`)
 
-7. Run `.agents/skills/setup/scripts/verify-setup.sh --workspace <workspace-root>`.
-8. If verification reports any failure:
+7. Run the managed Python interpreter with `.agents/skills/setup/scripts/verify_setup.py --workspace <workspace-root>`.
+8. Treat `LOCAL SETUP CHECK PASS` as a local file/configuration check only, not full framework readiness. If verification reports any failure:
    - Fix the failing configuration, symlink, ignore rule, or repo path.
-   - Re-run `verify-setup.sh` until it exits `0` and prints **`READY TO USE`**.
-9. Confirm with the developer that MCP servers respond in their runtime (e.g., `/mcp` in Claude Code) before starting `understand-and-plan`.
+   - Re-run the verifier until it exits `0` and prints **`LOCAL SETUP CHECK PASS`**.
+9. Confirm with the developer that MCP servers respond in their runtime (e.g., `/mcp` in Claude Code), and that any requested hooks are actually installed and working. Report **framework ready** only after these checks pass. If a requested hook or provider remains unverified, report the unmet condition and do not claim readiness.

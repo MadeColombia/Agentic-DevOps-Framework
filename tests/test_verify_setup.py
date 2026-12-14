@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERIFIER = ROOT / ".agents" / "skills" / "setup" / "scripts" / "verify-setup.sh"
+PYTHON_VERIFIER = VERIFIER.with_name("verify_setup.py")
 
 
 class VerifySetupTests(unittest.TestCase):
@@ -32,29 +33,35 @@ class VerifySetupTests(unittest.TestCase):
         for name in ("repos", "providers", "execution", "evidence"):
             (config / f"{name}.yaml").write_text("{}\n", encoding="utf-8")
 
-    def run_verifier(self, workspace=None, verifier=None):
+    def run_verifier(self, workspace=None, verifier=None, direct=False):
         """Execute the actual shell entry point with the selected interpreter."""
         env = os.environ.copy()
         env["ADF_PYTHON"] = sys.executable
         env["ADF_FRAMEWORK_DIR"] = str(ROOT)
+        command = (
+            [sys.executable, str(PYTHON_VERIFIER)]
+            if direct else [env.get("ADF_TEST_BASH", "bash"), str(verifier or VERIFIER)]
+        )
         return subprocess.run(
-            [
-                env.get("ADF_TEST_BASH", "bash"),
-                str(verifier or VERIFIER),
-                "--workspace",
-                str(workspace or self.workspace),
-            ],
+            [*command, "--workspace", str(workspace or self.workspace)],
             text=True,
             capture_output=True,
             env=env,
             check=False,
         )
 
-    def test_valid_workspace_is_ready(self):
-        """A valid workspace passes without a Ruby runtime."""
+    def test_valid_workspace_passes_local_checks(self):
+        """A valid workspace passes local checks without claiming full readiness."""
         result = self.run_verifier()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("READY TO USE", result.stdout)
+        self.assertIn("LOCAL SETUP CHECK PASS", result.stdout)
+        self.assertNotIn("READY TO USE", result.stdout)
+
+    def test_python_entry_point_does_not_require_shell(self):
+        """Verify an existing workspace through Python without starting Bash."""
+        result = self.run_verifier(direct=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("LOCAL SETUP CHECK PASS", result.stdout)
 
     def test_linked_setup_skill_uses_framework_helpers(self):
         """A legacy workspace can verify through a linked setup skill."""
@@ -88,7 +95,7 @@ class VerifySetupTests(unittest.TestCase):
             self.addCleanup(link.unlink)
         result = self.run_verifier(workspace, link / "scripts" / "verify-setup.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("READY TO USE", result.stdout)
+        self.assertIn("LOCAL SETUP CHECK PASS", result.stdout)
 
     def test_invalid_yaml_and_json_fail_closed(self):
         """Duplicate policy keys and malformed MCP JSON prevent readiness."""
@@ -100,7 +107,7 @@ class VerifySetupTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("config/execution.yaml YAML error", result.stdout)
         self.assertIn(".mcp.json JSON error", result.stdout)
-        self.assertNotIn("READY TO USE", result.stdout)
+        self.assertNotIn("LOCAL SETUP CHECK PASS", result.stdout)
 
     def test_secret_detection_fails_without_exposing_value(self):
         """Reject hardcoded credentials without including them in the output."""

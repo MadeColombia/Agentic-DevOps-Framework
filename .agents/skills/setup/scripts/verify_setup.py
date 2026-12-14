@@ -126,7 +126,7 @@ def verify(workspace: Path, config_dir: Path) -> int:
     if checks.failures:
         print(f"\nVERIFY SETUP FAILED with {checks.failures} error(s).")
         return 1
-    print("\nREADY TO USE: all setup verification checks passed.")
+    print("\nLOCAL SETUP CHECK PASS: live provider and hook verification may still be required.")
     return 0
 
 
