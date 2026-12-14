@@ -16,4 +16,6 @@ fi
 
 "$PYTHON" "$ROOT_DIR/tests/test_yaml_config.py"
 "$PYTHON" "$ROOT_DIR/tests/test_gate_checks.py"
+"$PYTHON" "$ROOT_DIR/tests/test_verify_setup.py"
+"$PYTHON" "$ROOT_DIR/tests/test_detect_repo.py"
 exec "$PYTHON" "$ROOT_DIR/tests/test_provision_python.py"

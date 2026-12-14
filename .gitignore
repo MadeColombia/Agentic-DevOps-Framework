@@ -6,4 +6,8 @@ context/
 .claude/worktrees/
 .claude/settings.local.json
 
+# Python bytecode
+__pycache__/
+*.py[cod]
+
 .DS_Store

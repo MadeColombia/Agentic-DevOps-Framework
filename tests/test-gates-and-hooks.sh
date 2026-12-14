@@ -60,10 +60,13 @@ for script in \
   assert_pass "bash -n $script" bash -n "$script"
 done
 
-assert_pass ".claude/settings.json is valid JSON with deny/ask rules" ruby -rjson -e '
-  cfg = JSON.parse(File.read(".claude/settings.json"))
-  raise "missing deny" unless cfg.dig("permissions", "deny").is_a?(Array) && !cfg.dig("permissions", "deny").empty?
-  raise "missing ask" unless cfg.dig("permissions", "ask").is_a?(Array) && !cfg.dig("permissions", "ask").empty?
+assert_pass ".claude/settings.json is valid JSON with deny/ask rules" bash "$ROOT_DIR/scripts/run-python.sh" -c '
+import json
+from pathlib import Path
+config = json.loads(Path(".claude/settings.json").read_text(encoding="utf-8"))
+permissions = config["permissions"]
+assert isinstance(permissions["deny"], list) and permissions["deny"]
+assert isinstance(permissions["ask"], list) and permissions["ask"]
 '
 
 CTX_DIR="$TMP_DIR/context"
@@ -133,7 +136,7 @@ echo "3. Testing check-evidence.sh & Gate 2"
 cat > "$TASK_DIR/progress.md" <<'EOF'
 ---
 task_id: "US-201"
-fix_attempts: 3
+fix_attempts: 5
 user_testing_required: false
 user_testing_status: NOT_REQUIRED
 approval_gate_1: APPROVED

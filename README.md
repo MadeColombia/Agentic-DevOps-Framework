@@ -137,7 +137,7 @@ From the root of the framework repository:
 ./tests/run-tests.sh
 ```
 
-The Python-backed gate, evidence checks, and optional Claude hook require Python with the pinned PyYAML dependency in `requirements.txt`. Until a workspace has a managed environment, point `ADF_PYTHON` at an isolated Python environment containing that dependency. These checks fail closed if the environment is unavailable. The remaining setup and orchestration helpers still require Ruby.
+The Python-backed gate, evidence checks, setup verifier, repo detection, and optional Claude hook require Python with the pinned PyYAML dependency in `requirements.txt`. Until a workspace has a managed environment, point `ADF_PYTHON` at an isolated Python environment containing that dependency. These checks fail closed if the environment is unavailable. The MCP rendering and orchestration helpers still require Ruby.
 
 The plugin's preparation preview requires Python 3.10 or later and explicit confirmation. It can copy bundled assets into a workspace and provision hash-locked PyYAML in `.adf/venv`, while preserving conflicting or incomplete environments. Team configuration and readiness remain incomplete.
 

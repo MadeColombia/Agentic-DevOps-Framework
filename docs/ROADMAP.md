@@ -42,7 +42,7 @@ Recorded in `docs/decisions/`:
 1. **Finalize `config/*.yaml` schemas (generic templates/defaults, zero secrets)**:
    - `config/repos.yaml`: repo entries (`name`, `path`, `default_branch`, `branch_pattern`, `commands: {test, lint, build}`).
    - `config/providers.yaml`: team platforms only (`issue_tracker`, `docs`, `git` with placeholder fields — no single `runtime:` lock).
-   - `config/execution.yaml`: approval gates (`plan_before_code`, `before_pr`), `deploy.automatic: false`, protected branch rules, `max_fix_attempts: 3`.
+   - `config/execution.yaml`: approval gates (`plan_before_code`, `before_pr`), `deploy.automatic: false`, protected branch rules, `fix_loop.max_attempts: 5`.
    - `config/evidence.yaml`: valid YAML defining `required` and `optional` evidence items.
 2. **Task & delivery artifact templates** inside each skill's `templates/` folder:
    - `understand-and-plan/templates/context.md` (sources, dates, Jira updated timestamp, Git SHA, readiness status, assumptions).

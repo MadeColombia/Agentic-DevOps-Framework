@@ -5,6 +5,9 @@
 #   detect-repo.sh <repo-path> [--display-path <relative-or-custom-path>]
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RUN_PYTHON="$SCRIPT_DIR/../../../../scripts/run-python.sh"
+
 usage() {
   echo "Usage: detect-repo.sh <repo-path> [--display-path <path>]" >&2
   exit 2
@@ -74,7 +77,7 @@ CMD_LINT=""
 CMD_TEST=""
 CMD_BUILD=""
 
-if [ -f "$ABS_REPO/package.json" ] && command -v ruby >/dev/null 2>&1; then
+if [ -f "$ABS_REPO/package.json" ]; then
   PKG_MGR="npm"
   if [ -f "$ABS_REPO/pnpm-lock.yaml" ]; then
     PKG_MGR="pnpm"
@@ -82,14 +85,25 @@ if [ -f "$ABS_REPO/package.json" ] && command -v ruby >/dev/null 2>&1; then
     PKG_MGR="yarn"
   fi
   CMD_INSTALL="$PKG_MGR install"
-  PARSED_CMDS="$(ruby -rjson -e '
-    pkg = JSON.parse(File.read(ARGV[0])) rescue {}
-    scripts = pkg["scripts"].is_a?(Hash) ? pkg["scripts"] : {}
-    mgr = ARGV[1]
-    run_prefix = mgr == "npm" ? "npm run" : mgr
-    puts scripts.key?("lint") ? "#{run_prefix} lint" : ""
-    puts scripts.key?("test") ? (mgr == "npm" ? "npm test" : "#{mgr} test") : ""
-    puts scripts.key?("build") ? "#{run_prefix} build" : ""
+  PARSED_CMDS="$(bash "$RUN_PYTHON" -c '
+import json
+import sys
+from pathlib import Path
+
+sys.stdout.reconfigure(newline="\n")
+try:
+    package = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))
+    if not isinstance(package, dict) or not isinstance(package.get("scripts", {}), dict):
+        raise ValueError("package.json and its scripts must be objects")
+except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+    print(f"ERROR: Cannot read package.json: {exc}", file=sys.stderr)
+    sys.exit(1)
+scripts = package.get("scripts", {})
+manager = sys.argv[2]
+prefix = "npm run" if manager == "npm" else manager
+print(f"{prefix} lint" if "lint" in scripts else "")
+print(("npm test" if manager == "npm" else f"{manager} test") if "test" in scripts else "")
+print(f"{prefix} build" if "build" in scripts else "")
   ' "$ABS_REPO/package.json" "$PKG_MGR")"
   {
     IFS= read -r CMD_LINT || true
@@ -117,15 +131,18 @@ elif [ -f "$ABS_REPO/Makefile" ]; then
   grep -Eq '^build:' "$ABS_REPO/Makefile" && CMD_BUILD="make build"
 fi
 
-cat <<EOF
-- name: "$REPO_NAME"
-  path: "$DISPLAY_PATH"
-  default_branch: "$DEFAULT_BRANCH"
-  branch_pattern: "feature/{task_id}-{slug}"
-  pr_template: "$PR_TEMPLATE"
-  commands:
-    install: "$CMD_INSTALL"
-    lint: "$CMD_LINT"
-    test: "$CMD_TEST"
-    build: "$CMD_BUILD"
-EOF
+bash "$RUN_PYTHON" -c '
+import sys
+import yaml
+
+name, path, branch, template, install, lint, test, build = sys.argv[1:]
+entry = {
+    "name": name,
+    "path": path,
+    "default_branch": branch,
+    "branch_pattern": "feature/{task_id}-{slug}",
+    "pr_template": template,
+    "commands": {"install": install, "lint": lint, "test": test, "build": build},
+}
+sys.stdout.write(yaml.safe_dump([entry], sort_keys=False, allow_unicode=True))
+' "$REPO_NAME" "$DISPLAY_PATH" "$DEFAULT_BRANCH" "$PR_TEMPLATE" "$CMD_INSTALL" "$CMD_LINT" "$CMD_TEST" "$CMD_BUILD"

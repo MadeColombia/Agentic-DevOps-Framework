@@ -62,7 +62,7 @@ def check_evidence(config: Path, context: Path, task_id: str, execution: dict) -
         raise ValueError("progress.md evidence must be a mapping")
     missing = [item for item in required if evidence.get(item) is not True]
     if missing:
-        max_attempts = setting(execution, "fix_loop", "max_attempts", 3)
+        max_attempts = setting(execution, "fix_loop", "max_attempts", 5)
         attempts = progress.get("fix_attempts", 0)
         if type(attempts) is not int or type(max_attempts) is not int or max_attempts < 1:
             raise ValueError("fix attempts and max attempts must be valid integers")
