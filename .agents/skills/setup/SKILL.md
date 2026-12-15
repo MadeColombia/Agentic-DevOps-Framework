@@ -53,7 +53,7 @@ Skip any file that is already populated unless the developer asks to reconfigure
    - Show the detected YAML snippet to the developer, confirm `branch_pattern` and commands, and write it to `config/repos.yaml`.
 
 3. **Policies & evidence (`config/execution.yaml`, `config/evidence.yaml`)**:
-   - Confirm `approvals.plan_before_code: true`, `approvals.before_pr: true`, `deploy.automatic: false`, `git.protect_default_branch: true`, and `fix_loop.max_attempts` (default `5`).
+   - Confirm `approvals.plan_before_code: true`, `approvals.before_pr: true`, `deploy.automatic: false`, `git.protect_default_branch: true`, and `fix_loop.max_attempts` (shipped value `3`).
    - Confirm the `required` and `optional` evidence items in `config/evidence.yaml`.
 
 ### Step 2 — Developer-Local Interview (runtime adapters & MCPs)
