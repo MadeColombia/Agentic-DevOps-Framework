@@ -2,7 +2,7 @@
 
 Date: 2026-12-02.
 
-Status: This repository is the **reusable framework product** (not a live single-project workspace). The 4+1 skills, configuration schemas, scripts, and automated tests are present, with architectural decisions in `docs/decisions/`. The source checkout's Claude skill links depend on platform and Git symlink support.
+Status: This repository is the **reusable framework product** (not a live single-project workspace). The 4+1 skills, configuration schemas, scripts, and automated tests are present, with architectural decisions in `docs/decisions/`. The source checkout uses plugin discovery for Claude; live client verification is pending.
 
 **Current transition:** Marketplace-first setup and Ruby removal are in progress under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md). The M3 description below records the earlier bootstrap milestone; its installer is not yet replaced. The full transition suite and live client validation remain pending.
 
@@ -26,11 +26,11 @@ Recorded in `docs/decisions/`:
 
 **Deliverables**
 1. Git repository initialized and pushed with `.gitignore` covering `context/` and local worktree/settings files.
-2. `.agents/skills/` restructured into `setup`, `understand-and-plan`, `develop-and-validate`, `deliver`, and `orchestration` (with `templates/`, `references/`, `scripts/` subfolders) and symlinked in `.claude/skills/`.
+2. `.agents/skills/` restructured into `setup`, `understand-and-plan`, `develop-and-validate`, `deliver`, and `orchestration` (with `templates/`, `references/`, `scripts/` subfolders). Plugin preparation creates Claude copies without symlinks.
 3. Top-level `scripts/`, `tests/`, and `docs/decisions/` directories created.
 4. ADRs recorded in `docs/decisions/` (`0001`–`0004`) and `docs/ROADMAP.md` aligned with them.
 
-**Done when:** ADRs exist in `docs/decisions/`, all `.claude/skills/*` symlinks resolve to `SKILL.md`, and `git check-ignore -v context/test.md` prints the `.gitignore` rule.
+**Done when:** ADRs exist in `docs/decisions/`, the plugin contains the skills and prepared Claude workspaces have discovery copies, and `git check-ignore -v context/test.md` prints the `.gitignore` rule.
 
 **Depends on:** nothing.
 
@@ -132,7 +132,7 @@ Recorded in `docs/decisions/`:
    - Chain phases 2 → 3 → 4, resume from `progress.md` across sessions, and coordinate multi-repo stories (linked branches/PRs, single tracker update).
    - Implement `.agents/skills/orchestration/repos.sh` (`list`, `status`, `pull`, `sync-settings`), validated with `bash -n` and `shellcheck`.
 5. **Provider reference guides** (`references/providers/` for Jira+Confluence, GitHub, Azure DevOps) so skills stay tool-agnostic.
-6. **Automated contract tests** in `tests/` checking all `SKILL.md` frontmatter, `.claude/skills/` symlinks, template references, and `bash -n` / `shellcheck` on all scripts.
+6. **Automated contract tests** in `tests/` checking all `SKILL.md` frontmatter, plugin and prepared-workspace discovery files, template references, and `bash -n` / `shellcheck` on all scripts.
 7. **Update flow diagrams** (`WAYU.drawio` / exports) to reflect doc review before PR, Approval Gate 2, PR feedback loop, and the 4+1 skill structure.
 
 **Done when:** All 5 skills, provider references, templates, and `repos.sh` are complete and all automated framework tests pass in CI.
@@ -198,7 +198,7 @@ M5  Beta Pilot on first real project & hardening
 
 ## Milestone Checklist
 
-- [x] M0: ADRs recorded, 4+1 skill structure & symlinks in place, roadmap aligned, `context/` gitignored
+- [x] M0: ADRs recorded, 4+1 skill structure in place, roadmap aligned, `context/` gitignored
 - [x] M1: `config/*.yaml` schemas & skill templates finalized, schema validation test passes
 - [x] M2: Portable gate/evidence scripts & Git hooks (+ optional Claude adapter) verified by automated tests
 - [x] M3: Bootstrap installer, MCP catalog, `setup` skill & `README.md` verified across A/B/C/custom layouts

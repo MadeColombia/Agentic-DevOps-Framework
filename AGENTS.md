@@ -8,7 +8,7 @@ Task (Jira) -> gather context -> plan -> user approval -> branch -> develop -> v
 
 ## Where things live
 
-- Skills: `.agents/skills/` (linked from `.claude/skills/`).
+- Authored skills: `.agents/skills/`. Plugin preparation creates Claude discovery copies when selected.
 - Settings: `config/*.yaml` (repos, providers, execution, evidence).
 - Approved specs: `docs/specs/` (committed).
 - Saved task and repo context: `context/` (ignored by Git). Read it before gathering context again.

@@ -12,6 +12,8 @@ The planned distribution paths are a Git-backed plugin marketplace in [Claude Co
 
 Plugin setup previews workspace and dependency changes before requesting confirmation. Existing conflicts require manual integration, and refreshes require explicit approval. Existing installer-linked workspaces are not automatically migrated; retain the legacy installation until a safe migration is verified.
 
+The authored skills live in `.agents/skills/` inside the plugin. When Claude Code is selected, approved preparation copies them into the workspace's `.claude/skills/`; edit the authored source rather than those managed copies. A refresh updates unchanged managed copies only after approval. In the source checkout, use the installed plugin for Claude skill discovery; live verification of that flow is pending.
+
 ---
 
 ## Quick Start (5 Minutes)
@@ -128,7 +130,7 @@ Example starting a ticket (`US-201`) in your AI tool:
 │   ├── develop-and-validate/        # Phase 3: branch/worktree, code, fix loop, evidence check
 │   ├── deliver/                     # Phase 4: 9-point doc review, Gate 2, PR, tracker, feedback
 │   └── orchestration/               # Optional end-to-end & multi-repo coordinator
-├── .claude/                         # Claude Code adapter (settings.json + skill symlinks)
+├── .claude/                         # Claude Code settings; prepared workspaces may contain skill copies
 ├── config/                          # Generic config schemas (repos, providers, execution, evidence)
 ├── scripts/                         # Bootstrap installer, gate-check.sh, portable Git & Claude hooks
 ├── docs/                            # Roadmap, ADRs (docs/decisions/), promoted specs (docs/specs/)

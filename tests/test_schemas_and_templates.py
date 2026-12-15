@@ -122,14 +122,5 @@ class SchemaAndTemplateTests(unittest.TestCase):
                 self.assertIsInstance(frontmatter.get("description"), str)
                 self.assertTrue(frontmatter["description"].strip())
 
-    def test_claude_skill_links(self):
-        """Check that existing Claude skill links resolve to their skill files."""
-        for skill in ("setup", "understand-and-plan", "develop-and-validate", "deliver", "orchestration"):
-            with self.subTest(skill=skill):
-                link = ROOT / ".claude" / "skills" / skill
-                self.assertTrue(link.is_symlink())
-                self.assertTrue((link / "SKILL.md").is_file())
-
-
 if __name__ == "__main__":
     unittest.main()
