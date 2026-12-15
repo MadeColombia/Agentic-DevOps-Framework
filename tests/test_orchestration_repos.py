@@ -71,6 +71,21 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(content["permissions"]["ask"], ["review"])
         self.assertEqual(content["env"], {"A": "B"})
 
+    def test_sync_keeps_existing_additional_directories(self):
+        """Add registered repos without dropping user-added directories; reject malformed values."""
+        settings = self.workspace / ".claude" / "settings.json"
+        settings.parent.mkdir()
+        settings.write_text(json.dumps({"permissions": {"additionalDirectories": ["../mine", "app"]}}), encoding="utf-8")
+        result = self.run_helper("sync-settings")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        content = json.loads(settings.read_text(encoding="utf-8"))
+        self.assertEqual(content["permissions"]["additionalDirectories"], ["../mine", "app"])
+        malformed = json.dumps({"permissions": {"additionalDirectories": "../mine"}})
+        settings.write_text(malformed, encoding="utf-8")
+        result = self.run_helper("sync-settings")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(settings.read_text(encoding="utf-8"), malformed)
+
     def test_invalid_repo_configuration_fails_without_modifying_settings(self):
         """Reject ambiguous config rather than reporting an empty repository list."""
         self.repos.write_text("repos: []\nrepos: []\n", encoding="utf-8")

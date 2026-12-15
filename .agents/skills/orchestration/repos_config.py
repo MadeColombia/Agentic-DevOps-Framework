@@ -54,7 +54,10 @@ def sync_settings(path: Path, entries: list) -> None:
     permissions = settings.setdefault("permissions", {})
     if not isinstance(permissions, dict):
         raise ValueError("settings permissions must be an object")
-    paths = list(dict.fromkeys(entry[1] for entry in entries))
+    existing = permissions.get("additionalDirectories", [])
+    if not isinstance(existing, list) or not all(isinstance(item, str) for item in existing):
+        raise ValueError("settings additionalDirectories must be a list of strings")
+    paths = list(dict.fromkeys([*existing, *(entry[1] for entry in entries)]))
     permissions["additionalDirectories"] = paths
     content = (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     if content != original:

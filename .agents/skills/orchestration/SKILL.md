@@ -44,7 +44,7 @@ When a single task spans two or more repos listed in `config/repos.yaml`:
    - `repos.sh list` — verify all target repos exist.
    - `repos.sh status` — check current branches and dirty trees before branching.
    - `repos.sh pull` — safely fast-forward clean default branches before creating task branches.
-   - `repos.sh sync-settings` — keep `.claude/settings.json` `permissions.additionalDirectories` synced with `config/repos.yaml`.
+   - `repos.sh sync-settings` — keep `.claude/settings.json` `permissions.additionalDirectories` including every repo in `config/repos.yaml` (existing entries are preserved, never removed).
 2. In `understand-and-plan`: write **one shared `context.md`** and **one `spec.md`** detailing impacted files, branch names, and test commands per repo, and get a single **Approval Gate 1**.
 3. In `develop-and-validate`: create one task branch (or worktree) per affected repo using each repo's `branch_pattern`, run each repo's configured lint/test/build commands, and map all repo results into `progress.md`.
 4. In `deliver`: run the 9-point documentation check across all affected repos, present all PR previews together for **Approval Gate 2**, open linked PRs (cross-referencing each sibling PR URL in the PR descriptions), and post **one consolidated delivery update** to the issue tracker listing every repo's branch, commit SHA, and PR URL.
