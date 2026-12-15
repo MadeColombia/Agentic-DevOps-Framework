@@ -71,7 +71,7 @@ class HookTests(unittest.TestCase):
     def prepare(self, repos, refresh=False, replace_legacy=False):
         """Preview, apply, and verify preparation with the requested hook targets."""
         plan, desired = prepare_workspace.make_plan(
-            self.workspace, PLUGIN, "inside", ("codex",), refresh, tuple(repos), replace_legacy
+            self.workspace, PLUGIN, "inside", ("github-copilot",), refresh, tuple(repos), replace_legacy
         )
         prepare_workspace.apply_plan(self.workspace, plan, desired)
         prepare_workspace.verify_prepared(self.workspace, plan)

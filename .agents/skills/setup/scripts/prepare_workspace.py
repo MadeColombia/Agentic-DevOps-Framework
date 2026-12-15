@@ -14,7 +14,7 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[3]
 MANIFEST = Path(".adf") / "managed-files.json"
-RUNTIMES = ("claude-code", "github-copilot", "codex")
+RUNTIMES = ("claude-code", "github-copilot")
 LAYOUTS = ("inside", "alongside", "single-repo", "custom")
 HOOK_NAMES = ("pre-commit", "pre-push")
 HOOK_MARKER = "# Agentic DevOps Framework hook shim v2"

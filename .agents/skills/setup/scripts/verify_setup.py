@@ -118,9 +118,6 @@ def verify(workspace: Path, config_dir: Path) -> int:
         if path.exists():
             checks.check_json(path, name)
             checks.check_secrets(path, f"{name} contains no hardcoded tokens")
-    codex = workspace / ".codex" / "config.toml"
-    if codex.exists():
-        checks.check_secrets(codex, ".codex/config.toml contains no hardcoded tokens")
 
     if checks.failures:
         print(f"\nVERIFY SETUP FAILED with {checks.failures} error(s).")

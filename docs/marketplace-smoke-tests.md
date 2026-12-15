@@ -13,11 +13,6 @@ Preconditions for every client: an empty test folder whose path contains a space
 5. Rerun and confirm: `.agents/skills`, `.claude/skills`, and `.adf/venv` exist, and the output says the workspace is prepared but not yet verified.
 6. Block or decline the source/plugin and Python install: a clear blocker is reported, with no readiness claim.
 
-## Codex CLI
-
-1. Add the Git-backed marketplace and enable `agentic-devops` in the plugin browser.
-2. Repeat steps 2–6 above, checking `.agents/skills` and `.codex` output instead of `.claude/skills`.
-
 ## GitHub Copilot (VS Code)
 
 No plugin installation path is verified. After a workspace is prepared by another client, open it in VS Code and confirm `.github/copilot-instructions.md` and the skills are discovered.
@@ -27,5 +22,4 @@ No plugin installation path is verified. After a workspace is prepared by anothe
 | Client | Version | Source (URL or local path) | Discovered | Preview and cancel behaved | Prepared files present | Blocker handling | Date | Tester |
 |---|---|---|---|---|---|---|---|---|
 | Claude Code | | | | | | | | |
-| Codex CLI | | | | | | | | |
 | GitHub Copilot | | | | | | | | |

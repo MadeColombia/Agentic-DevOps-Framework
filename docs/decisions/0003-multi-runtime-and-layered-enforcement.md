@@ -1,7 +1,7 @@
 # 0003: Per-User Multi-Runtime Support, MCP Catalog, and Layered Enforcement
 
 - **Date**: 2026-12-02
-- **Status**: Accepted
+- **Status**: Accepted (amended: Codex support was retired during ADF-1; supported runtimes are Claude Code and GitHub Copilot)
 
 ## Context
 Developers on the same team may use different AI coding runtimes — specifically **Claude Code**, **GitHub Copilot**, or **Codex**. Locking the entire repository to a single `runtime:` value in `config/providers.yaml` or relying solely on Claude Code hooks would break teammates on other tools or leave them without safety enforcement.

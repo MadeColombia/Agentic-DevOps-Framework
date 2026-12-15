@@ -42,7 +42,7 @@ The roadmap and active plan require plugin distribution, workspace-owned prepara
 ## Testing Approach
 
 - **Automated validation**: `python -m unittest discover tests`, `./tests/run-tests.sh`, and `python scripts/build-plugin-payload.py`.
-- **Manual / user testing**: live Claude Code, VS Code/Copilot, and Codex plugin smoke tests, pinned in [marketplace-smoke-tests.md](../marketplace-smoke-tests.md).
+- **Manual / user testing**: live Claude Code and VS Code/Copilot plugin smoke tests, pinned in [marketplace-smoke-tests.md](../marketplace-smoke-tests.md).
 
 ## Risks & Open Notes
 

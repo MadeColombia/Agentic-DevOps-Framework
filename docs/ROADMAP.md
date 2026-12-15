@@ -4,7 +4,7 @@ Date: 2026-12-02.
 
 Status: This repository is the **reusable framework product** (not a live single-project workspace). The 4+1 skills, configuration schemas, scripts, and automated tests are present, with architectural decisions in `docs/decisions/`. The source checkout uses plugin discovery for Claude; live client verification is pending.
 
-**Current transition:** Marketplace-first setup and Ruby removal are in progress under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md). The M3 description below records the earlier bootstrap milestone; its installer has been removed and replaced by plugin-based preparation. The full transition suite and live client validation remain pending.
+**Current transition:** Marketplace-first setup and Ruby removal are in progress under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md). The M3 description below records the earlier bootstrap milestone; its installer has been removed and replaced by plugin-based preparation. The full transition suite and live client validation remain pending. Codex support was retired during ADF-1; references to Codex below describe the earlier scope.
 
 Sources used: `UserFlow-Setup Build.png`, `UserFlow-Skill-based.png`, `docs/decisions/`, and the current scaffold. Tool behavior (Claude Code, GitHub Copilot, Codex, MCP servers) changes often — verify current specs when implementing adapters and MCP catalog entries.
 
@@ -92,11 +92,11 @@ Recorded in `docs/decisions/`:
    - Upgrade-safe: updates framework files without overwriting customized `config/*.yaml`.
 2. **Bundled MCP Catalog** in `.agents/skills/setup/references/` and `templates/`:
    - Provider definitions for Atlassian (Jira + Confluence), GitHub, and Azure DevOps.
-   - Runtime output templates for Claude Code (`.mcp.json`), GitHub Copilot/VS Code (`.vscode/mcp.json`), and Codex (`config.toml`) using env-var placeholders or OAuth (never hardcoded secrets).
+   - Runtime output templates for Claude Code (`.mcp.json`) and GitHub Copilot/VS Code (`.vscode/mcp.json`) using env-var placeholders or OAuth (never hardcoded secrets).
 3. **`setup` skill** (`.agents/skills/setup/SKILL.md`):
    - Runs a two-part interactive questionnaire:
      - *Team/project*: issue tracker, docs, git host, repos (with auto-detection of stack, test/lint/build commands, default branch, PR template), policies, and evidence.
-     - *Developer-local*: runtime(s) (Claude Code / Copilot / Codex), install layout/path, MCP config generation, and auth/env-var check.
+     - *Developer-local*: runtime(s) (Claude Code / Copilot), install layout/path, MCP config generation, and auth/env-var check.
    - Runs `setup/scripts/verify-setup.sh` (checks skills load, YAML parses, registered repos exist, `context/` is ignored, hooks/adapters are wired).
 4. **`README.md`** with a quick-start guide for adopting teams and developers.
 5. **Automated installer & verify tests** in `tests/` running against temporary simulated A, B, C, and custom-path repositories.
@@ -150,7 +150,7 @@ Recorded in `docs/decisions/`:
 
 **Deliverables**
 1. Prepare one pilot project using the completed marketplace plugin + `setup` flow (verifying client/company tool and data policies first).
-2. Run 2–3 developers (covering Claude Code, GitHub Copilot, and/or Codex) over 1–2 sprints on real stories, including:
+2. Run 2–3 developers (covering Claude Code and/or GitHub Copilot) over 1–2 sprints on real stories, including:
    - One deliberately incomplete story (verify `ON HOLD` path).
    - One normal story end-to-end (verify Gate 1, worktree, evidence check, docs review, Gate 2, PR, tracker update).
    - One PR review feedback round.

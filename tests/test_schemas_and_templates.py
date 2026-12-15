@@ -145,7 +145,7 @@ class SchemaAndTemplateTests(unittest.TestCase):
     def test_setup_skill_mcp_commands_pass_required_providers(self):
         """Keep every documented MCP render command runnable with its required flag."""
         text = (ROOT / ".agents" / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8")
-        for runtime in ("claude-code", "github-copilot", "codex"):
+        for runtime in ("claude-code", "github-copilot"):
             with self.subTest(runtime=runtime):
                 self.assertIn(f"--runtime {runtime} --providers <list> --output", text)
 

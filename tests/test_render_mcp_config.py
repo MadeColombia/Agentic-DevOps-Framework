@@ -40,20 +40,22 @@ class RenderMcpConfigTests(unittest.TestCase):
 
     def test_client_formats_preserve_environment_references(self):
         """Render all supported formats without embedding token values."""
-        for runtime in ("claude-code", "github-copilot", "codex"):
+        for runtime in ("claude-code", "github-copilot"):
             with self.subTest(runtime=runtime):
                 result = self.run_renderer(runtime)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                if runtime == "codex":
-                    self.assertIn("[mcp_servers.azure_devops]", result.stdout)
-                    self.assertIn('bearer_token_env_var = "GITHUB_TOKEN"', result.stdout)
-                else:
-                    servers = json.loads(result.stdout)["servers" if runtime == "github-copilot" else "mcpServers"]
-                    expression = "${env:GITHUB_TOKEN}" if runtime == "github-copilot" else "${GITHUB_TOKEN}"
-                    self.assertEqual(servers["github"]["headers"]["Authorization"], f"Bearer {expression}")
-                    self.assertEqual(servers["azure-devops"]["command"], "npx")
-                    expected = "${env:AZURE_DEVOPS_ORG}" if runtime == "github-copilot" else "${AZURE_DEVOPS_ORG}"
-                    self.assertIn(expected, servers["azure-devops"]["args"])
+                servers = json.loads(result.stdout)["servers" if runtime == "github-copilot" else "mcpServers"]
+                expression = "${env:GITHUB_TOKEN}" if runtime == "github-copilot" else "${GITHUB_TOKEN}"
+                self.assertEqual(servers["github"]["headers"]["Authorization"], f"Bearer {expression}")
+                self.assertEqual(servers["azure-devops"]["command"], "npx")
+                expected = "${env:AZURE_DEVOPS_ORG}" if runtime == "github-copilot" else "${AZURE_DEVOPS_ORG}"
+                self.assertIn(expected, servers["azure-devops"]["args"])
+
+    def test_unsupported_runtime_is_rejected(self):
+        """A retired runtime fails argument validation without output."""
+        result = self.run_renderer("codex")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
 
     def test_existing_configuration_is_not_overwritten(self):
         """A conflicting user-owned file remains unchanged."""
@@ -65,10 +67,10 @@ class RenderMcpConfigTests(unittest.TestCase):
         self.assertEqual(output.read_text(encoding="utf-8"), '{"custom": true}\n')
 
     def test_python_entry_point_does_not_require_shell(self):
-        """Render a Codex configuration directly with the managed interpreter."""
-        result = self.run_renderer("codex", direct=True)
+        """Render a Copilot configuration directly with the managed interpreter."""
+        result = self.run_renderer("github-copilot", direct=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('bearer_token_env_var = "GITHUB_TOKEN"', result.stdout)
+        self.assertIn("${env:GITHUB_TOKEN}", result.stdout)
 
     def test_identical_configuration_is_preserved(self):
         """An identical rerun leaves the existing file unchanged."""

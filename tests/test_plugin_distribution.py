@@ -16,22 +16,12 @@ class PluginDistributionTests(unittest.TestCase):
     """Check packaging without installing plugins or changing user settings."""
 
     def test_marketplaces_resolve_the_same_setup_skill(self):
-        """Resolve the Claude and Codex catalogs to the same skill directory."""
+        """Resolve the Claude catalog and portable manifest to the same skill directory."""
         claude_catalog = json.loads(
             (ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8")
         )
-        codex_catalog = json.loads(
-            (ROOT / ".agents" / "plugins" / "marketplace.json").read_text(
-                encoding="utf-8"
-            )
-        )
         claude_entry = claude_catalog["plugins"][0]
-        codex_entry = codex_catalog["plugins"][0]
         claude_root = (ROOT / claude_entry["source"]).resolve(strict=True)
-        codex_source = codex_entry["source"]
-        self.assertEqual(codex_source["source"], "local")
-        codex_root = (ROOT / codex_source["path"]).resolve(strict=True)
-        self.assertEqual(claude_root, codex_root)
         self.assertTrue(claude_root.is_relative_to(ROOT))
 
         portable = json.loads((claude_root / "plugin.json").read_text(encoding="utf-8"))
@@ -39,7 +29,6 @@ class PluginDistributionTests(unittest.TestCase):
             (claude_root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
         )
         self.assertEqual(claude_entry["name"], claude["name"])
-        self.assertEqual(codex_entry["name"], portable["name"])
         self.assertEqual(claude["name"], portable["name"])
         self.assertEqual(
             portable["$schema"],

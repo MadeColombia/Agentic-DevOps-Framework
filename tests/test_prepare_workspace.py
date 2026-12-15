@@ -31,7 +31,7 @@ class PrepareWorkspaceTests(unittest.TestCase):
         self.root = Path(self.temporary.name) / "workspace with spaces"
         self.root.mkdir()
 
-    def plan(self, layout="inside", runtimes=("codex",), refresh=False, plugin=PLUGIN):
+    def plan(self, layout="inside", runtimes=("github-copilot",), refresh=False, plugin=PLUGIN):
         """Generate a preview for the temporary workspace."""
         return prepare_workspace.make_plan(self.root, plugin, layout, runtimes, refresh)
 
@@ -39,7 +39,7 @@ class PrepareWorkspaceTests(unittest.TestCase):
         """Preview is read-only and a stale approval cannot apply changes."""
         command = [
             sys.executable, str(SCRIPT), "--workspace", str(self.root),
-            "--layout", "inside", "--runtimes", "codex",
+            "--layout", "inside", "--runtimes", "github-copilot",
         ]
         result = subprocess.run(command, text=True, capture_output=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -59,7 +59,7 @@ class PrepareWorkspaceTests(unittest.TestCase):
         """Apply the exact preview through the public helper entrypoint."""
         command = [
             sys.executable, str(SCRIPT), "--workspace", str(self.root),
-            "--layout", "alongside", "--runtimes", "codex",
+            "--layout", "alongside", "--runtimes", "github-copilot",
         ]
         preview = subprocess.run(command, text=True, capture_output=True, check=False)
         self.assertEqual(preview.returncode, 0, preview.stderr)
@@ -116,8 +116,8 @@ class PrepareWorkspaceTests(unittest.TestCase):
         combinations = (
             ("inside", ("claude-code",)),
             ("alongside", ("github-copilot",)),
-            ("single-repo", ("codex",)),
-            ("custom", ("claude-code", "github-copilot", "codex")),
+            ("single-repo", ("github-copilot",)),
+            ("custom", ("claude-code", "github-copilot")),
         )
         for layout, runtimes in combinations:
             with self.subTest(layout=layout, runtimes=runtimes):

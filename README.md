@@ -1,6 +1,6 @@
 # Agentic DevOps Framework
 
-A reusable, runtime-agnostic DevOps workflow framework for **Claude Code**, **GitHub Copilot**, and **Codex**.
+A reusable, runtime-agnostic DevOps workflow framework for **Claude Code** and **GitHub Copilot**.
 
 It guides tasks from issue ticket to reviewed PR through four phase skills — **`setup`**, **`understand-and-plan`**, **`develop-and-validate`**, and **`deliver`** (plus an optional **`orchestration`** coordinator) — with portable safety gates enforced across runtimes.
 
@@ -8,7 +8,7 @@ It guides tasks from issue ticket to reviewed PR through four phase skills — *
 
 ### Marketplace transition (in progress)
 
-The planned distribution paths are a Git-backed plugin marketplace in [Claude Code](https://code.claude.com/docs/en/plugins/install), Git-source agent plugins in [VS Code/Copilot](https://code.visualstudio.com/docs/agent-customization/agent-plugins), and a Git-backed marketplace in [Codex CLI](https://developers.openai.com/plugins/build/plugins). Client-specific discovery and invocation still require live validation. Use only a trusted repository, check client and organizational policy, and use the client's existing authorized Git access for private repositories; never share credentials in chat.
+The planned distribution paths are a Git-backed plugin marketplace in [Claude Code](https://code.claude.com/docs/en/plugins/install) and Git-source agent plugins in [VS Code/Copilot](https://code.visualstudio.com/docs/agent-customization/agent-plugins). Client-specific discovery and invocation still require live validation. Use only a trusted repository, check client and organizational policy, and use the client's existing authorized Git access for private repositories; never share credentials in chat.
 
 Plugin setup previews workspace and dependency changes before requesting confirmation. Existing conflicts require manual integration, and refreshes require explicit approval. Existing installer-linked workspaces are not automatically migrated; setup reports legacy links as conflicts for manual integration.
 
@@ -22,7 +22,6 @@ The authored skills live in `.agents/skills/` inside the plugin. When Claude Cod
 Installing the plugin does not change any workspace, install hooks, start MCP servers, or grant access to other repositories. Private repositories use your client's existing authorized Git access; never paste credentials into chat. No separate clone or installer script is needed. Add the repository URL only if you trust its source.
 
 - **Claude Code**: add the Git URL as a plugin marketplace, install the `agentic-devops` plugin from it, then invoke its `setup` skill ([Claude Code plugin installation](https://code.claude.com/docs/en/plugins/install)).
-- **Codex CLI**: add the Git-backed marketplace and enable the `agentic-devops` plugin in the plugin browser ([OpenAI plugin packaging](https://developers.openai.com/plugins/build/plugins)).
 - **GitHub Copilot**: a plugin path is a future candidate and is not yet verified. Prepare the workspace from a client that supports the plugin, then open it in Copilot.
 
 Exact discovery and invocation on each live client are still pending verification. If source access or plugin policy blocks installation, there is no silent clone-and-run fallback; resolve access first.
@@ -42,14 +41,13 @@ Open the folder where you will work and run the `setup` skill. It asks for the l
 ---
 
 ### Step 3 — Run the interactive `setup` skill
-Once the workspace is prepared, continue in the same session or reopen your AI coding tool (**Claude Code**, **GitHub Copilot**, or **Codex**) in the prepared folder.
+Once the workspace is prepared, continue in the same session or reopen your AI coding tool (**Claude Code** or **GitHub Copilot**) in the prepared folder.
 
 It will walk you through:
 1. **Team config** *(skipped if already populated)*: configures `config/providers.yaml`, auto-detects repo branches/commands into `config/repos.yaml`, and confirms `config/execution.yaml` & `config/evidence.yaml`.
 2. **Your local runtime & MCPs**: generates secret-free MCP config(s) for the tool(s) you personally use:
    - Claude Code → `.mcp.json`
    - GitHub Copilot / VS Code → `.vscode/mcp.json`
-   - Codex → `.codex/config.toml`
 3. **Verification**: checks local files and configuration, then confirms live provider and requested hook behavior before reporting readiness.
 
 ### Step 4 — Authenticate your local tools *(never commit secrets)*

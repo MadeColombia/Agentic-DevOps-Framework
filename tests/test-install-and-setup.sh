@@ -69,7 +69,7 @@ echo "2. Preparing a workspace through the plugin helper (layout, hooks and upgr
 PREPARE_PY="$ROOT_DIR/.agents/skills/setup/scripts/prepare_workspace.py"
 CUSTOM_WS="$TMP_DIR/arbitrary/nested/custom-app"
 init_sample_repo "$CUSTOM_WS" main
-PREPARE_ARGS=(--workspace "$CUSTOM_WS" --layout custom --runtimes claude-code github-copilot codex)
+PREPARE_ARGS=(--workspace "$CUSTOM_WS" --layout custom --runtimes claude-code github-copilot)
 PREVIEW_HASH="$(bash "$RUN_PYTHON" "$PREPARE_PY" "${PREPARE_ARGS[@]}" | bash "$RUN_PYTHON" -c 'import json,sys; print(json.load(sys.stdin)["preview_hash"])')"
 assert_pass "prepare_workspace.py applies the approved custom-layout preview" \
   bash "$RUN_PYTHON" "$PREPARE_PY" "${PREPARE_ARGS[@]}" --apply "$PREVIEW_HASH"
@@ -106,17 +106,14 @@ assert repo["commands"]["test"] == "npm test"
 assert repo["commands"]["build"] == "npm run build"
 ' "$DETECTED_YAML"
 
-echo "7. Testing render-mcp-config.sh across all 3 runtimes"
+echo "7. Testing render-mcp-config.sh across both runtimes"
 CLAUDE_MCP="$CUSTOM_WS/.mcp.json"
 COPILOT_MCP="$CUSTOM_WS/.vscode/mcp.json"
-CODEX_MCP="$CUSTOM_WS/.codex/config.toml"
 
 assert_pass "Render Claude Code .mcp.json" \
   bash "$RENDER_MCP" --runtime claude-code --providers atlassian,github,azure-devops --output "$CLAUDE_MCP"
 assert_pass "Render GitHub Copilot .vscode/mcp.json" \
   bash "$RENDER_MCP" --runtime github-copilot --providers atlassian,github,azure-devops --output "$COPILOT_MCP"
-assert_pass "Render Codex .codex/config.toml" \
-  bash "$RENDER_MCP" --runtime codex --providers atlassian,github,azure-devops --output "$CODEX_MCP"
 
 assert_pass "Claude .mcp.json has mcpServers with env placeholders" bash "$RUN_PYTHON" -c '
 import json
@@ -137,16 +134,7 @@ assert servers["atlassian"]["url"]
 assert servers["github"]["headers"]["Authorization"] == "Bearer ${env:GITHUB_TOKEN}"
 ' "$COPILOT_MCP"
 
-assert_pass "Codex config.toml has all three [mcp_servers.*] tables" bash "$RUN_PYTHON" -c '
-import sys
-from pathlib import Path
-content = Path(sys.argv[1]).read_text(encoding="utf-8")
-assert "[mcp_servers.atlassian]" in content
-assert "[mcp_servers.github]" in content and "bearer_token_env_var = \"GITHUB_TOKEN\"" in content
-assert "[mcp_servers.azure_devops]" in content
-' "$CODEX_MCP"
-
-assert_pass "verify-setup.sh passes with all 3 rendered MCP configs present" \
+assert_pass "verify-setup.sh passes with both rendered MCP configs present" \
   bash "$VERIFY_SH" --workspace "$CUSTOM_WS"
 
 # Negative test: verify-setup.sh must reject a hardcoded GitHub token in .mcp.json

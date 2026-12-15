@@ -1,7 +1,7 @@
 # Team-level external systems. Populated during the `setup` interview.
 # Never store credentials, tokens, or personal runtime choices here:
 # - Credentials live in each developer's OAuth session or environment variables.
-# - Runtime choice (Claude Code, GitHub Copilot, Codex) is developer-local.
+# - Runtime choice (Claude Code, GitHub Copilot) developer-local.
 
 issue_tracker:
   type: ""                      # jira | azure-boards | github-issues
