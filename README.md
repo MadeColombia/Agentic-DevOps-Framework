@@ -4,7 +4,7 @@ A reusable, runtime-agnostic DevOps workflow framework for **Claude Code**, **Gi
 
 It guides tasks from issue ticket to reviewed PR through four phase skills — **`setup`**, **`understand-and-plan`**, **`develop-and-validate`**, and **`deliver`** (plus an optional **`orchestration`** coordinator) — with portable safety gates enforced across runtimes.
 
-> The agent plugin includes workspace preparation and a configuration interview with explicit approval. It does not yet install hooks or replace the bootstrap installer.
+> The agent plugin includes workspace preparation, optional per-repository Git hook installation, and a configuration interview with explicit approval. It does not yet replace the bootstrap installer.
 
 ### Marketplace transition (in progress)
 
@@ -132,7 +132,7 @@ Example starting a ticket (`US-201`) in your AI tool:
 │   └── orchestration/               # Optional end-to-end & multi-repo coordinator
 ├── .claude/                         # Claude Code settings; prepared workspaces may contain skill copies
 ├── config/                          # Generic config schemas (repos, providers, execution, evidence)
-├── scripts/                         # Bootstrap installer, gate-check.sh, portable Git & Claude hooks
+├── scripts/                         # Bootstrap installer, gate-check.sh, Python Git & Claude hooks (hooks/adf_hooks.py)
 ├── docs/                            # Roadmap, ADRs (docs/decisions/), promoted specs (docs/specs/)
 ├── context/                         # Local, gitignored task context & evidence
 └── tests/                           # Automated framework self-tests

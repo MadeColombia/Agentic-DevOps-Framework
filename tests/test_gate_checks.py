@@ -175,11 +175,9 @@ class GateTests(unittest.TestCase):
 
     def test_claude_hook_blocks_violations_and_invalid_input(self):
         """Check tool policies and fail closed when events cannot be parsed."""
-        bash = os.environ.get("ADF_TEST_BASH", "bash")
-        hook = ROOT / "scripts" / "hooks" / "claude-pre-tool-use.sh"
+        hook = ROOT / "scripts" / "hooks" / "adf_hooks.py"
         env = os.environ.copy()
         env.update({
-            "ADF_PYTHON": sys.executable,
             "ADF_FRAMEWORK_DIR": str(ROOT),
             "ADF_CONTEXT_DIR": str(self.context),
             "ADF_CONFIG_DIR": str(self.config),
@@ -188,20 +186,36 @@ class GateTests(unittest.TestCase):
         })
         cases = (
             (json.dumps({"tool_name": "Bash", "tool_input": {"command": "terraform apply"}}), 2),
+            (json.dumps({"tool_name": "Bash", "tool_input": {"command": "git push origin main"}}), 2),
             (json.dumps({"tool_name": "Bash", "tool_input": {"command": "echo safe"}}), 0),
+            (json.dumps({"tool_name": "Bash", "tool_input": {"command": "gh pr create"}}), 0),
+            (json.dumps({"tool_name": "Edit", "tool_input": {"file_path": "src/app.py"}}), 0),
             ("not-json", 2),
         )
         for event, expected in cases:
             with self.subTest(event=event):
                 result = subprocess.run(
-                    [bash, str(hook)], input=event, text=True,
+                    [sys.executable, str(hook), "claude-pre-tool-use"], input=event, text=True,
                     capture_output=True, env=env, check=False,
                 )
                 self.assertEqual(result.returncode, expected, result.stderr)
-        env["ADF_PYTHON"] = str(self.config / "missing-python")
+        self.write_task("spec.md", 'approval_gate_1: PENDING\napproved_by: ""')
+        event = json.dumps({"tool_name": "Edit", "tool_input": {"file_path": "src/app.py"}})
         result = subprocess.run(
-            [bash, str(hook)], input=cases[1][0], text=True,
-            capture_output=True, env=env, check=False,
+            [sys.executable, str(hook), "claude-pre-tool-use"], input=event,
+            text=True, capture_output=True, env=env, check=False,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        event = json.dumps({"tool_name": "Write", "tool_input": {"file_path": "context/tasks/ADF-1/spec.md"}})
+        result = subprocess.run(
+            [sys.executable, str(hook), "claude-pre-tool-use"], input=event,
+            text=True, capture_output=True, env=env, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        env["ADF_FRAMEWORK_DIR"] = str(self.config / "missing-framework")
+        result = subprocess.run(
+            [sys.executable, str(hook), "claude-pre-tool-use", "--workspace", str(self.config / "missing-framework")],
+            input=cases[2][0], text=True, capture_output=True, env=env, check=False,
         )
         self.assertEqual(result.returncode, 2)
 

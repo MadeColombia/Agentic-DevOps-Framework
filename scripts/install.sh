@@ -306,7 +306,7 @@ set -euo pipefail
 export ADF_FRAMEWORK_DIR="$FRAMEWORK_DIR"
 export ADF_CONTEXT_DIR="$TARGET_DIR/context"
 export ADF_CONFIG_DIR="$TARGET_DIR/config"
-exec bash "$FRAMEWORK_DIR/scripts/hooks/$hook_name" "\$@"
+exec bash "$FRAMEWORK_DIR/scripts/run-python.sh" "$FRAMEWORK_DIR/scripts/hooks/adf_hooks.py" $hook_name "\$@"
 EOF
     chmod +x "$hook_dst"
   done

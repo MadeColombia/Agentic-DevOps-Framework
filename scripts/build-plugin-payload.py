@@ -25,10 +25,7 @@ ASSETS = (
     "scripts/run-gate-python.sh",
     "scripts/run-python.sh",
     "scripts/yaml_config.py",
-    "scripts/hooks/claude-pre-tool-use.sh",
-    "scripts/hooks/parse-claude-event.py",
-    "scripts/hooks/pre-commit",
-    "scripts/hooks/pre-push",
+    "scripts/hooks/adf_hooks.py",
 )
 
 

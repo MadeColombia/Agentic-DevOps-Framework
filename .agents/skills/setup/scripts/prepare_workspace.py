@@ -7,6 +7,7 @@ import json
 import os
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -16,6 +17,9 @@ PLUGIN = Path(__file__).resolve().parents[3]
 MANIFEST = Path(".adf") / "managed-files.json"
 RUNTIMES = ("claude-code", "github-copilot", "codex")
 LAYOUTS = ("inside", "alongside", "single-repo", "custom")
+HOOK_NAMES = ("pre-commit", "pre-push")
+HOOK_MARKER = "# Agentic DevOps Framework hook shim v2"
+LEGACY_HOOK_MARKER = "Agentic DevOps Framework hook shim"
 IGNORE_BEGIN = "# BEGIN Agentic DevOps Framework"
 IGNORE_END = "# END Agentic DevOps Framework"
 
@@ -55,7 +59,7 @@ def read_manifest(workspace: Path) -> dict:
     """Read managed-file fingerprints, rejecting malformed or incomplete state."""
     path = check_path(workspace, MANIFEST)
     if not path.exists():
-        return {"version": 1, "status": "ready", "layout": None, "files": {}}
+        return {"version": 1, "status": "ready", "layout": None, "files": {}, "hooks": {}}
     if not path.is_file():
         raise ValueError(f"managed state is not a file: {path}")
     state = json.loads(path.read_text(encoding="utf-8"))
@@ -70,6 +74,13 @@ def read_manifest(workspace: Path) -> dict:
         for key, value in files.items()
     ):
         raise ValueError(f"managed state has invalid fingerprints: {path}")
+    hooks = state.setdefault("hooks", {})
+    if not isinstance(hooks, dict) or any(
+        not isinstance(key, str) or not isinstance(value, str)
+        or not re.fullmatch(r"[a-f0-9]{64}", value)
+        for key, value in hooks.items()
+    ):
+        raise ValueError(f"managed state has invalid hook fingerprints: {path}")
     return state
 
 
@@ -145,7 +156,123 @@ def ignored_content(existing: bytes, layout: str, paths: list) -> bytes:
     return (text + ("" if not text or text.endswith("\n") else "\n") + block + "\n").encode("utf-8")
 
 
-def make_plan(workspace: Path, plugin: Path, layout: str, runtimes: tuple, refresh: bool) -> tuple:
+def hook_shim(workspace: Path, hook: str) -> bytes:
+    """Build a shim that runs the workspace-owned Python hook and fails closed."""
+    root = workspace.as_posix()
+    return (
+        "#!/bin/sh\n"
+        f"{HOOK_MARKER} ({hook})\n"
+        f"ADF_WORKSPACE='{root}'\n"
+        'for py in "$ADF_WORKSPACE/.adf/venv/Scripts/python.exe" "$ADF_WORKSPACE/.adf/venv/bin/python"; do\n'
+        '  if [ -x "$py" ]; then\n'
+        f'    exec "$py" "$ADF_WORKSPACE/scripts/hooks/adf_hooks.py" {hook} --workspace "$ADF_WORKSPACE" "$@"\n'
+        "  fi\n"
+        "done\n"
+        f'echo "ADF {hook} blocked: framework Python environment not found; run setup." >&2\n'
+        "exit 1\n"
+    ).encode("utf-8")
+
+
+def git_value(repo: Path, *args: str) -> tuple:
+    """Run a read-only Git query and return its exit code and trimmed output."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repo), *args], text=True, capture_output=True, check=False
+        )
+    except OSError as exc:
+        raise ValueError(f"Git is unavailable: {exc}") from exc
+    return result.returncode, result.stdout.strip()
+
+
+def plan_hooks(workspace: Path, repos: tuple, managed: dict, refresh: bool, replace_legacy: bool) -> list:
+    """Classify each explicitly named repository's hooks without modifying anything."""
+    entries = []
+
+    def skip(repo, reason, hook="*", path=""):
+        entries.append({"repo": str(repo), "hook": hook, "path": path, "action": "skip",
+                        "reason": reason, "before": None, "after": None})
+
+    if "'" in str(workspace) or "\n" in str(workspace):
+        skip(workspace, "workspace path contains characters that cannot be quoted safely in a hook shim")
+        return entries
+    for name in repos:
+        repo = Path(name)
+        repo = (repo if repo.is_absolute() else workspace / repo).absolute()
+        try:
+            if not repo.is_dir() or is_link(repo):
+                skip(repo, "target is not an existing, non-linked directory")
+                continue
+            code, top = git_value(repo, "rev-parse", "--show-toplevel")
+            if code != 0 or Path(top).resolve() != repo.resolve():
+                skip(repo, "target is not the root of a Git repository")
+                continue
+            code, configured = git_value(repo, "config", "--get", "core.hooksPath")
+            if code == 0:
+                skip(repo, f"core.hooksPath is set ({configured}); existing hook integration is not modified")
+                continue
+            code, hooks_dir = git_value(repo, "rev-parse", "--git-path", "hooks")
+            if code != 0:
+                skip(repo, "Git hook directory could not be determined")
+                continue
+            hooks_dir = Path(hooks_dir) if Path(hooks_dir).is_absolute() else repo / hooks_dir
+            if is_link(hooks_dir):
+                skip(repo, "the Git hooks directory is a link and is not followed")
+                continue
+        except ValueError as exc:
+            skip(repo, str(exc))
+            continue
+        for hook in HOOK_NAMES:
+            path = hooks_dir / hook
+            desired = hook_shim(workspace, hook)
+            entry = {"repo": str(repo), "hook": hook, "path": path.as_posix(),
+                     "action": "create", "reason": "", "before": None, "after": digest(desired)}
+            entries.append(entry)
+            if is_link(path):
+                entry.update(action="skip", reason="existing hook is a link and is not followed", after=None)
+            elif path.exists() and not path.is_file():
+                entry.update(action="skip", reason="existing hook is not a file", after=None)
+            elif path.exists():
+                content = path.read_bytes()
+                current = digest(content)
+                text = content.decode("utf-8", errors="replace")
+                entry["before"] = current
+                if content == desired:
+                    entry.update(action="unchanged", after=current)
+                elif HOOK_MARKER in text:
+                    if managed.get(path.as_posix()) != current:
+                        entry.update(action="skip", reason="managed hook has local changes", after=None)
+                    elif not refresh:
+                        entry.update(action="skip", reason="an explicit refresh is required", after=None)
+                    else:
+                        entry["action"] = "update"
+                elif LEGACY_HOOK_MARKER in text:
+                    if replace_legacy:
+                        entry["action"] = "replace-legacy"
+                    else:
+                        entry.update(action="skip", after=None,
+                                     reason="legacy installer hook found; confirm replacement with --replace-legacy-hooks")
+                else:
+                    entry.update(action="skip", after=None,
+                                 reason="existing hook is not framework-managed; integrate it manually")
+    return entries
+
+
+def write_hook(entry: dict, content: bytes) -> None:
+    """Create or replace one approved hook only if its previewed state remains."""
+    path = Path(entry["path"])
+    if entry["before"] is None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as stream:
+            stream.write(content)
+    else:
+        if is_link(path) or not path.is_file() or digest(path.read_bytes()) != entry["before"]:
+            raise ValueError(f"hook changed since preview: {path}")
+        replace_file(path, content)
+    path.chmod(0o755)
+
+
+def make_plan(workspace: Path, plugin: Path, layout: str, runtimes: tuple, refresh: bool,
+              hook_repos: tuple = (), replace_legacy: bool = False) -> tuple:
     """Build a read-only, fingerprinted preview and its desired file contents."""
     if not workspace.is_dir() or is_link(workspace):
         raise ValueError("the workspace must be an existing, non-linked directory")
@@ -220,11 +347,16 @@ def make_plan(workspace: Path, plugin: Path, layout: str, runtimes: tuple, refre
         else:
             missing_directories.append(directory.as_posix())
     manifest_path = check_path(workspace, MANIFEST)
-    changes = bool(operations or missing_directories)
+    hooks = plan_hooks(workspace, hook_repos, state["hooks"], refresh, replace_legacy)
+    changes = bool(operations or missing_directories or any(
+        item["action"] in ("create", "update", "replace-legacy")
+        or (item["action"] == "unchanged" and item["path"] not in state["hooks"])
+        for item in hooks
+    ))
     plan = {
         "workspace": str(workspace), "layout": layout, "runtimes": list(runtimes),
         "refresh": refresh, "operations": operations, "directories": missing_directories,
-        "conflicts": conflicts, "preserved": preserved,
+        "conflicts": conflicts, "preserved": preserved, "hooks": hooks,
         "state": digest(manifest_path.read_bytes()) if manifest_path.exists() else None,
         "managed_state_action": ("update" if manifest_path.exists() else "create") if changes else "none",
         "managed_state_path": MANIFEST.as_posix(),
@@ -292,6 +424,12 @@ def apply_plan(workspace: Path, plan: dict, desired: dict) -> None:
         )
         if operation["action"] != "append-ignore":
             state["files"][operation["path"]] = operation["after"]
+    for entry in plan["hooks"]:
+        if entry["action"] in ("create", "update", "replace-legacy"):
+            write_hook(entry, hook_shim(workspace, entry["hook"]))
+            state["hooks"][entry["path"]] = entry["after"]
+        elif entry["action"] == "unchanged":
+            state["hooks"].setdefault(entry["path"], entry["after"])
     state["status"] = "ready"
     check_path(workspace, MANIFEST)
     replace_file(metadata, json.dumps(state, indent=2, sort_keys=True).encode("utf-8") + b"\n")
@@ -306,6 +444,11 @@ def verify_prepared(workspace: Path, plan: dict) -> None:
         path = check_path(workspace, Path(operation["path"]))
         if not path.is_file() or digest(path.read_bytes()) != operation["after"]:
             raise ValueError(f"prepared file failed verification: {path}")
+    for entry in plan["hooks"]:
+        if entry["action"] in ("create", "update", "replace-legacy", "unchanged"):
+            hook = Path(entry["path"])
+            if is_link(hook) or not hook.is_file() or digest(hook.read_bytes()) != entry["after"]:
+                raise ValueError(f"installed hook failed verification: {hook}")
     required = [Path("AGENTS.md")]
     for skill in ("setup", "understand-and-plan", "develop-and-validate", "deliver", "orchestration"):
         required.append(Path(".agents") / "skills" / skill / "SKILL.md")
@@ -331,12 +474,19 @@ def main() -> int:
     parser.add_argument("--layout", choices=LAYOUTS, required=True)
     parser.add_argument("--runtimes", nargs="+", choices=RUNTIMES, required=True)
     parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--hooks", nargs="+", default=[], metavar="REPO",
+                        help="Git repository roots that should receive the policy hooks")
+    parser.add_argument("--replace-legacy-hooks", action="store_true",
+                        help="replace hook shims written by the retired installer")
     parser.add_argument("--apply", metavar="APPROVED_PREVIEW_HASH")
     args = parser.parse_args()
     try:
         workspace = args.workspace.absolute()
         runtimes = tuple(sorted(set(args.runtimes)))
-        plan, desired = make_plan(workspace, PLUGIN, args.layout, runtimes, args.refresh)
+        plan, desired = make_plan(
+            workspace, PLUGIN, args.layout, runtimes, args.refresh,
+            tuple(dict.fromkeys(args.hooks)), args.replace_legacy_hooks,
+        )
         preview_hash = digest(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode("utf-8"))
         if args.apply:
             if args.apply != preview_hash:
@@ -344,6 +494,12 @@ def main() -> int:
             apply_plan(workspace, plan, desired)
             verify_prepared(workspace, plan)
             print("WORKSPACE PREPARED; framework configuration and readiness are not yet verified.")
+            if args.hooks:
+                installed = sum(item["action"] in ("create", "update", "replace-legacy") for item in plan["hooks"])
+                print(f"HOOKS: {installed} written; enforcement is not verified until a protected-branch commit is blocked.")
+                for item in plan["hooks"]:
+                    if item["action"] == "skip":
+                        print(f"HOOK NOT INSTALLED: {item['repo']} {item['hook']}: {item['reason']}")
         else:
             print(json.dumps({"preview_hash": preview_hash, **plan}, indent=2))
         return 0

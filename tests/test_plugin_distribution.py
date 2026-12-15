@@ -85,8 +85,7 @@ class PluginDistributionTests(unittest.TestCase):
             "config/evidence.yaml", "config/execution.yaml", "config/providers.yaml",
             "config/repos.yaml", "scripts/gate-check.sh", "scripts/gate_checks.py",
             "scripts/run-python.sh", "scripts/run-gate-python.sh", "scripts/yaml_config.py",
-            "scripts/hooks/claude-pre-tool-use.sh", "scripts/hooks/parse-claude-event.py",
-            "scripts/hooks/pre-commit", "scripts/hooks/pre-push",
+            "scripts/hooks/adf_hooks.py",
         )
         for name in required:
             with self.subTest(asset=name):

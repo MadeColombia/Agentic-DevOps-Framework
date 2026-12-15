@@ -21,8 +21,8 @@ Every developer on the same team can use a different runtime over the shared `AG
 
 | Runtime | Instructions | Skills Discovery | MCP Config | Native Enforcement |
 |---|---|---|---|---|
-| **Claude Code** | `CLAUDE.md` (`@AGENTS.md`) | `.claude/skills/*` (workspace-owned copies for plugin preparation; legacy installs may use links) | `.mcp.json` | `.claude/settings.json` (`deny`/`ask`) + optional `scripts/hooks/claude-pre-tool-use.sh` |
+| **Claude Code** | `CLAUDE.md` (`@AGENTS.md`) | `.claude/skills/*` (workspace-owned copies for plugin preparation; legacy installs may use links) | `.mcp.json` | `.claude/settings.json` (`deny`/`ask`) + optional `scripts/hooks/adf_hooks.py claude-pre-tool-use` |
 | **GitHub Copilot** | `AGENTS.md` + `.github/copilot-instructions.md` | `.agents/skills/*` | `.vscode/mcp.json` | Portable Git hooks (`pre-commit`, `pre-push`) + `gate-check.sh` |
 | **Codex** | `AGENTS.md` | `.agents/skills/*` | `.codex/config.toml` (or `~/.codex/config.toml`) | Portable Git hooks (`pre-commit`, `pre-push`) + `gate-check.sh` |
 
-Plugin preparation does not yet install portable Git hooks. Requested hooks remain an unmet readiness condition until installed and verified.
+Plugin preparation installs portable Git hooks (`pre-commit`, `pre-push`) only into repositories the developer names. Each hook is a small shell stub, run by Git's own shell, that starts the workspace-owned `scripts/hooks/adf_hooks.py` with the managed `.adf/venv` interpreter and blocks if it is missing. Existing hooks, `core.hooksPath`, linked hooks, edited shims, and retired-installer shims are never overwritten without explicit confirmation. A written hook is not proof of enforcement; it is verified only by a blocked protected-branch commit.
