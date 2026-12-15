@@ -121,5 +121,26 @@ class SchemaAndTemplateTests(unittest.TestCase):
                 self.assertIsInstance(frontmatter.get("description"), str)
                 self.assertTrue(frontmatter["description"].strip())
 
+    def test_setup_skill_requires_confirmation_and_safe_recommendation(self):
+        """Pin the setup procedure's consent, layout, Python and hook safeguards."""
+        text = " ".join((ROOT / ".agents" / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8").split())
+        required = (
+            "Always offer **Inside**, **Alongside**, **Single repo**, and **Custom**",
+            "Do not enumerate unopened siblings",
+            "Never register discovered repos or grant access based on a recommendation",
+            "If the target changes, discard prior observations",
+            "If it conflicts, explain the conflict and do not recommend a migration",
+            "An empty target or missing evidence does not establish a custom layout",
+            "stop without making further changes",
+            "never infer targets from the layout",
+            "obtain separate explicit confirmation before installing it",
+            "report the blocker and stop",
+            "Never install Python silently",
+            "if declined, stop without changing the workspace",
+        )
+        for phrase in required:
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
 if __name__ == "__main__":
     unittest.main()

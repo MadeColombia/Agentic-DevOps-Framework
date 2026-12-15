@@ -182,6 +182,26 @@ class PrepareWorkspaceTests(unittest.TestCase):
                 prepare_workspace.apply_plan(workspace, plan, desired)
                 self.assertIn("CUSTOM_PROJECT_MARKER", providers.read_text(encoding="utf-8"))
 
+    def test_preparation_needs_neither_bash_nor_ruby(self):
+        """Preview and apply run with only the interpreter available on PATH."""
+        empty = Path(self.temporary.name) / "empty-path"
+        empty.mkdir()
+        env = {**os.environ, "PATH": str(empty)}
+        command = [
+            sys.executable, str(SCRIPT), "--workspace", str(self.root),
+            "--layout", "single-repo", "--runtimes", "claude-code", "github-copilot",
+        ]
+        preview = subprocess.run(command, text=True, capture_output=True, env=env, check=False)
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        applied = subprocess.run(
+            [*command, "--apply", json.loads(preview.stdout)["preview_hash"]],
+            text=True, capture_output=True, env=env, check=False,
+        )
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertIn("WORKSPACE PREPARED", applied.stdout)
+        self.assertTrue((self.root / ".claude" / "skills" / "setup" / "SKILL.md").is_file())
+        self.assertTrue((self.root / ".github" / "copilot-instructions.md").is_file())
+
     def test_identical_rerun_does_not_change_files(self):
         """A repeated preparation does not rewrite files or managed state."""
         plan, desired = self.plan()
