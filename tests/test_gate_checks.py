@@ -85,16 +85,16 @@ class GateTests(unittest.TestCase):
         progress.write_text(valid, encoding="utf-8")
         self.assertEqual(self.run_gate("evidence", "ADF-1").returncode, 0)
 
-    def test_retry_limit_escalates_at_five_attempts(self):
-        """Report escalation at five attempts, including the default policy."""
+    def test_retry_limit_escalates_at_three_attempts(self):
+        """Report escalation at three attempts, including the default policy."""
         execution = self.config / "execution.yaml"
         original = execution.read_text(encoding="utf-8")
         for policy in (
-            original.replace("max_attempts: 3", "max_attempts: 5"),
+            original,
             original.replace("fix_loop:\n  max_attempts: 3\n", ""),
         ):
             execution.write_text(policy, encoding="utf-8")
-            for attempts in (4, 5):
+            for attempts in (2, 3):
                 with self.subTest(policy=policy, attempts=attempts):
                     self.write_task(
                         "progress.md",
@@ -104,7 +104,7 @@ class GateTests(unittest.TestCase):
                     )
                     result = self.run_gate("evidence", "ADF-1")
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertEqual("retry limit reached" in result.stderr, attempts == 5)
+                    self.assertEqual("retry limit reached" in result.stderr, attempts == 3)
 
     def test_invalid_policy_and_paths_fail_closed(self):
         """Reject ambiguous policy, wrong boolean types, and path traversal."""
