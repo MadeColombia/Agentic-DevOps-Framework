@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Automated tests for bootstrap install (Layouts A, B, C, custom), upgrade safety,
-# repo auto-detection, MCP config rendering, and verify-setup.sh.
+# Automated tests for repo auto-detection, MCP config rendering, and verify-setup.sh.
+# Layout, hook and upgrade coverage lives in tests/test_prepare_workspace.py and tests/test_hooks.py.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-INSTALL_SH="$ROOT_DIR/scripts/install.sh"
 VERIFY_SH="$ROOT_DIR/.agents/skills/setup/scripts/verify-setup.sh"
 DETECT_SH="$ROOT_DIR/.agents/skills/setup/scripts/detect-repo.sh"
 RENDER_MCP="$ROOT_DIR/.agents/skills/setup/scripts/render-mcp-config.sh"
@@ -53,7 +52,6 @@ init_sample_repo() {
 
 echo "1. Syntax & catalog checks"
 for script in \
-  scripts/install.sh \
   .agents/skills/setup/scripts/verify-setup.sh \
   .agents/skills/setup/scripts/detect-repo.sh \
   .agents/skills/setup/scripts/render-mcp-config.sh; do
@@ -68,64 +66,15 @@ catalog = yaml.safe_load(Path(".agents/skills/setup/references/mcp-catalog.yaml"
 assert all(name in catalog["providers"] for name in ("atlassian", "github", "azure-devops"))
 '
 
-echo "2. Testing Layout A (inside)"
-LAYOUT_A="$TMP_DIR/layout-a"
-init_sample_repo "$LAYOUT_A" main
-assert_pass "install.sh --layout inside succeeds" bash "$INSTALL_SH" --layout inside --target "$LAYOUT_A"
-assert_pass "Layout A creates workspace/ and docs/specs/" test -d "$LAYOUT_A/workspace" -a -d "$LAYOUT_A/docs/specs"
-assert_pass "Layout A ignores workspace/ in .gitignore" git -C "$LAYOUT_A" check-ignore -q workspace/repo-a/file.txt
-assert_pass "Layout A stamps layout: inside in repos.yaml" grep -q '^layout: "inside"' "$LAYOUT_A/config/repos.yaml"
-assert_pass "Layout A passes verify-setup.sh" bash "$VERIFY_SH" --workspace "$LAYOUT_A"
-
-echo "3. Testing Layout B (alongside)"
-PARENT_B="$TMP_DIR/parent-b"
-LAYOUT_B="$PARENT_B/framework"
-SIBLING_REPO="$PARENT_B/repo-a"
-init_sample_repo "$LAYOUT_B" main
-init_sample_repo "$SIBLING_REPO" main
-assert_pass "install.sh --layout alongside succeeds" bash "$INSTALL_SH" --layout alongside --target "$LAYOUT_B"
-cat > "$LAYOUT_B/config/repos.yaml" <<'EOF'
-layout: "alongside"
-repos:
-  - name: "repo-a"
-    path: "../repo-a"
-    default_branch: "main"
-    branch_pattern: "feature/{task_id}-{slug}"
-    pr_template: ""
-    commands:
-      install: ""
-      lint: ""
-      test: ""
-      build: ""
-EOF
-assert_pass "Layout B with registered sibling repo passes verify-setup.sh" bash "$VERIFY_SH" --workspace "$LAYOUT_B"
-
-echo "4. Testing Layout C (single-repo) with git-exclude & hooks"
-LAYOUT_C="$TMP_DIR/product-repo"
-init_sample_repo "$LAYOUT_C" main
-assert_pass "install.sh --layout single-repo --install-hooks succeeds" \
-  bash "$INSTALL_SH" --layout single-repo --target "$LAYOUT_C" --install-hooks
-assert_pass "Layout C keeps git status completely clean via .git/info/exclude" \
-  test -z "$(git -C "$LAYOUT_C" status --porcelain)"
-assert_pass "Layout C creates .github/copilot-instructions.md and .claude/skills/setup" \
-  test -f "$LAYOUT_C/.github/copilot-instructions.md" -a -f "$LAYOUT_C/.claude/skills/setup/SKILL.md"
-assert_pass "Layout C installs executable pre-commit and pre-push hook shims" \
-  test -x "$LAYOUT_C/.git/hooks/pre-commit" -a -x "$LAYOUT_C/.git/hooks/pre-push"
-assert_pass "Layout C passes verify-setup.sh" bash "$VERIFY_SH" --workspace "$LAYOUT_C"
-
-echo "5. Testing Custom Path & Upgrade Safety"
+echo "2. Preparing a workspace through the plugin helper (layout, hooks and upgrades are covered by tests/test_prepare_workspace.py)"
+PREPARE_PY="$ROOT_DIR/.agents/skills/setup/scripts/prepare_workspace.py"
 CUSTOM_WS="$TMP_DIR/arbitrary/nested/custom-app"
 init_sample_repo "$CUSTOM_WS" main
-assert_pass "install.sh --layout custom succeeds" \
-  bash "$INSTALL_SH" --layout custom --target "$CUSTOM_WS" --runtimes claude-code,github-copilot,codex
+PREPARE_ARGS=(--workspace "$CUSTOM_WS" --layout custom --runtimes claude-code github-copilot codex)
+PREVIEW_HASH="$(bash "$RUN_PYTHON" "$PREPARE_PY" "${PREPARE_ARGS[@]}" | bash "$RUN_PYTHON" -c 'import json,sys; print(json.load(sys.stdin)["preview_hash"])')"
+assert_pass "prepare_workspace.py applies the approved custom-layout preview" \
+  bash "$RUN_PYTHON" "$PREPARE_PY" "${PREPARE_ARGS[@]}" --apply "$PREVIEW_HASH"
 assert_pass "Custom path passes verify-setup.sh" bash "$VERIFY_SH" --workspace "$CUSTOM_WS"
-
-# Customize providers.yaml and re-run with --force to verify upgrade safety
-printf '\n# CUSTOM_PROJECT_MARKER\n' >> "$CUSTOM_WS/config/providers.yaml"
-assert_pass "Re-running install.sh --force succeeds" \
-  bash "$INSTALL_SH" --layout custom --target "$CUSTOM_WS" --force
-assert_pass "Upgrade preserves customized config/providers.yaml" \
-  grep -q "CUSTOM_PROJECT_MARKER" "$CUSTOM_WS/config/providers.yaml"
 
 echo "6. Testing detect-repo.sh auto-detection"
 NODE_REPO="$TMP_DIR/node-app"

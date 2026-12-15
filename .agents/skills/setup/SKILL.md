@@ -5,7 +5,7 @@ description: Run an interactive setup interview to configure providers, MCP serv
 
 # setup (Phase 1 — Setup & Configure)
 
-Use this skill to prepare and configure the Agentic DevOps Framework for a team workspace or an individual developer's machine. Existing legacy workspaces may already have been bootstrapped with `scripts/install.sh`.
+Use this skill to prepare and configure the Agentic DevOps Framework for a team workspace or an individual developer's machine. Workspaces created by the removed legacy installer are treated as conflicts, not migrated silently.
 
 ## Plugin workspace preparation preview
 

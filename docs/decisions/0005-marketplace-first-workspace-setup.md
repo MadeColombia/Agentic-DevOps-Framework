@@ -2,7 +2,7 @@
 
 - **Date**: 2026-12-14
 - **Status**: Accepted; implementation in progress
-- **Supersedes**: The bootstrap distribution and linking approach in [ADR-0001](0001-reusable-framework-and-bootstrap-install.md).
+- **Supersedes**: The bootstrap distribution and linking approach in [ADR-0001](0001-reusable-framework-and-bootstrap-install.md), including `scripts/install.sh`.
 
 ## Context
 
@@ -18,4 +18,4 @@ Use an isolated, managed Python environment with a pinned, integrity-checked PyY
 
 - Plugin cache removal or upgrades must not independently alter prepared workspaces; refreshes require review.
 - Live client discovery and provider checks remain necessary in addition to automated tests.
-- The legacy installer remains temporarily available until its replacement and equivalent coverage are verified; its presence does not indicate that the transition is complete.
+- The legacy installer has been removed. Workspaces it created are reported as conflicts by setup rather than migrated silently; live client validation remains required.

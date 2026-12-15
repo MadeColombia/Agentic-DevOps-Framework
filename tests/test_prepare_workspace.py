@@ -149,6 +149,41 @@ class PrepareWorkspaceTests(unittest.TestCase):
                 self.assertIn("context/", ignore.read_text(encoding="utf-8"))
                 self.assertIn(f'layout: "{layout}"', (workspace / "config" / "repos.yaml").read_text(encoding="utf-8"))
 
+    def test_prepared_layouts_pass_local_verification_and_keep_git_clean(self):
+        """Every layout verifies locally; ignore rules apply; refresh keeps customized config."""
+        verifier = PLUGIN / "skills" / "setup" / "scripts" / "verify_setup.py"
+        env = {**os.environ, "ADF_FRAMEWORK_DIR": str(ROOT)}
+        for layout in ("inside", "alongside", "single-repo", "custom"):
+            with self.subTest(layout=layout):
+                workspace = self.root / layout
+                workspace.mkdir()
+                subprocess.run(["git", "init", "-b", "main", str(workspace)], capture_output=True, check=True)
+                plan, desired = prepare_workspace.make_plan(workspace, PLUGIN, layout, ("claude-code",), False)
+                prepare_workspace.apply_plan(workspace, plan, desired)
+                result = subprocess.run(
+                    [sys.executable, str(verifier), "--workspace", str(workspace)],
+                    text=True, capture_output=True, env=env, check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                ignored = subprocess.run(
+                    ["git", "-C", str(workspace), "check-ignore", "-q", "context/tasks/x/progress.md"],
+                    check=False,
+                )
+                self.assertEqual(ignored.returncode, 0)
+                if layout in ("single-repo", "custom"):
+                    status = subprocess.run(
+                        ["git", "-C", str(workspace), "status", "--porcelain"],
+                        text=True, capture_output=True, check=True,
+                    )
+                    self.assertEqual(status.stdout.strip(), "")
+                providers = workspace / "config" / "providers.yaml"
+                with providers.open("a", encoding="utf-8", newline="\n") as handle:
+                    handle.write("\n# CUSTOM_PROJECT_MARKER\n")
+                plan, desired = prepare_workspace.make_plan(workspace, PLUGIN, layout, ("claude-code",), True)
+                self.assertEqual(plan["conflicts"], [])
+                prepare_workspace.apply_plan(workspace, plan, desired)
+                self.assertIn("CUSTOM_PROJECT_MARKER", providers.read_text(encoding="utf-8"))
+
     def test_identical_rerun_does_not_change_files(self):
         """A repeated preparation does not rewrite files or managed state."""
         plan, desired = self.plan()

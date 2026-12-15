@@ -21,7 +21,7 @@ ASSETS = (
     "requirements.txt",
     "scripts/gate-check.sh",
     "scripts/gate_checks.py",
-    "scripts/install.sh",
+
     "scripts/run-gate-python.sh",
     "scripts/run-python.sh",
     "scripts/yaml_config.py",

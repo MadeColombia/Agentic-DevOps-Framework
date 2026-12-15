@@ -4,13 +4,13 @@ A reusable, runtime-agnostic DevOps workflow framework for **Claude Code**, **Gi
 
 It guides tasks from issue ticket to reviewed PR through four phase skills — **`setup`**, **`understand-and-plan`**, **`develop-and-validate`**, and **`deliver`** (plus an optional **`orchestration`** coordinator) — with portable safety gates enforced across runtimes.
 
-> The agent plugin includes workspace preparation, optional per-repository Git hook installation, and a configuration interview with explicit approval. It does not yet replace the bootstrap installer.
+> The agent plugin includes workspace preparation, optional per-repository Git hook installation, and a configuration interview with explicit approval. It replaces the removed bootstrap installer; live client validation is still pending.
 
 ### Marketplace transition (in progress)
 
 The planned distribution paths are a Git-backed plugin marketplace in [Claude Code](https://code.claude.com/docs/en/plugins/install), Git-source agent plugins in [VS Code/Copilot](https://code.visualstudio.com/docs/agent-customization/agent-plugins), and a Git-backed marketplace in [Codex CLI](https://developers.openai.com/plugins/build/plugins). Client-specific discovery and invocation still require live validation. Use only a trusted repository, check client and organizational policy, and use the client's existing authorized Git access for private repositories; never share credentials in chat.
 
-Plugin setup previews workspace and dependency changes before requesting confirmation. Existing conflicts require manual integration, and refreshes require explicit approval. Existing installer-linked workspaces are not automatically migrated; retain the legacy installation until a safe migration is verified.
+Plugin setup previews workspace and dependency changes before requesting confirmation. Existing conflicts require manual integration, and refreshes require explicit approval. Existing installer-linked workspaces are not automatically migrated; setup reports legacy links as conflicts for manual integration.
 
 The authored skills live in `.agents/skills/` inside the plugin. When Claude Code is selected, approved preparation copies them into the workspace's `.claude/skills/`; edit the authored source rather than those managed copies. A refresh updates unchanged managed copies only after approval. In the source checkout, use the installed plugin for Claude skill discovery; live verification of that flow is pending.
 
@@ -18,75 +18,31 @@ The authored skills live in `.agents/skills/` inside the plugin. When Claude Cod
 
 ## Quick Start (5 Minutes)
 
-### Step 1 — Clone the framework once
-Clone this repository somewhere convenient on your machine (for example `~/tools/agentic-devops-framework`, or inside your projects folder for Layouts A/B):
+### Step 1 — Add the framework plugin from its repository URL
+Installing the plugin does not change any workspace, install hooks, start MCP servers, or grant access to other repositories. Private repositories use your client's existing authorized Git access; never paste credentials into chat. No separate clone or installer script is needed. Add the repository URL only if you trust its source.
 
-```bash
-git clone <framework-repo-url> ~/tools/agentic-devops-framework
-```
+- **Claude Code**: add the Git URL as a plugin marketplace, install the `agentic-devops` plugin from it, then invoke its `setup` skill ([Claude Code plugin installation](https://code.claude.com/docs/en/plugins/install)).
+- **Codex CLI**: add the Git-backed marketplace and enable the `agentic-devops` plugin in the plugin browser ([OpenAI plugin packaging](https://developers.openai.com/plugins/build/plugins)).
+- **GitHub Copilot**: a plugin path is a future candidate and is not yet verified. Prepare the workspace from a client that supports the plugin, then open it in Copilot.
 
-### Step 2 — Bootstrap your workspace (`scripts/install.sh`)
-`scripts/install.sh` is the **only** script you run manually. You can invoke it from any directory — just pass `--target` pointing to **the folder where you will open Claude Code, GitHub Copilot, or Codex**.
+Exact discovery and invocation on each live client are still pending verification. If source access or plugin policy blocks installation, there is no silent clone-and-run fallback; resolve access first.
 
-Pick the layout that matches how your repositories are organized:
+### Step 2 — Choose your layout (the setup skill prepares it)
+Open the folder where you will work and run the `setup` skill. It asks for the layout, target folder, runtimes and optional hooks, previews every file change and conflict, and writes only after you confirm.
 
-#### Option A — Repos inside the framework (`inside`)
-```text
-~/projects/agentic-devops-framework/   ← clone framework here
-  └── workspace/
-        ├── repo-a/                    ← clone product repos here
-        └── repo-b/
-```
-```bash
-cd ~/projects/agentic-devops-framework
-./scripts/install.sh --layout inside --target .
-```
-**Then open Claude Code / Copilot / Codex in**: `~/projects/agentic-devops-framework`
+| Layout | Use when | Open your client in |
+|---|---|---|
+| `inside` | Product repos are cloned under the framework's `workspace/` folder | The framework workspace |
+| `alongside` | The framework folder sits next to existing sibling repos | The framework workspace |
+| `single-repo` | The framework attaches to one existing product repo (kept out of `git status` via `.git/info/exclude`) | That product repo |
+| `custom` | Any other folder you choose | That folder |
 
-#### Option B — Framework alongside sibling repos (`alongside`)
-```text
-~/projects/
-  ├── agentic-devops-framework/        ← clone framework here
-  ├── repo-a/                          ← existing product repo
-  └── repo-b/                          ← existing product repo
-```
-```bash
-cd ~/projects/agentic-devops-framework
-./scripts/install.sh --layout alongside --target .
-```
-**Then open Claude Code / Copilot / Codex in**: `~/projects/agentic-devops-framework`
-
-#### Option C — Single existing product repo (`single-repo`)
-```text
-~/tools/agentic-devops-framework/      ← cloned once anywhere on disk
-~/projects/my-app/                     ← your existing product repo
-```
-```bash
-cd ~/projects/my-app
-~/tools/agentic-devops-framework/scripts/install.sh \
-  --layout single-repo \
-  --target . \
-  --install-hooks
-```
-**Then open Claude Code / Copilot / Codex in**: `~/projects/my-app`
-*(Framework links are automatically hidden from `git status` via `.git/info/exclude`, keeping your repo clean.)*
-
-#### Option D — Custom path (`custom`)
-Link the framework from any path on disk into any workspace folder you choose:
-```bash
-~/tools/agentic-devops-framework/scripts/install.sh \
-  --layout custom \
-  --target ~/work/client-x \
-  --runtimes claude-code,github-copilot,codex
-```
-**Then open Claude Code / Copilot / Codex in**: `~/work/client-x`
-
-> **Upgrading later**: re-running `scripts/install.sh ... --force` refreshes managed symlinks and hook shims **without overwriting** your customized `config/*.yaml` files.
+> **Migration and updates**: workspaces created by the removed `scripts/install.sh` are not changed silently; setup reports legacy links or hooks as conflicts. A refresh updates unchanged managed files only after approval, preserves your edited `config/*.yaml`, and never replaces foreign or legacy hooks without an explicit request.
 
 ---
 
 ### Step 3 — Run the interactive `setup` skill
-Open your AI coding tool (**Claude Code**, **GitHub Copilot**, or **Codex**) in the `--target` folder from Step 2 and ask it to run the **`setup`** skill (for example: *"Run the setup skill"*).
+Once the workspace is prepared, continue in the same session or reopen your AI coding tool (**Claude Code**, **GitHub Copilot**, or **Codex**) in the prepared folder.
 
 It will walk you through:
 1. **Team config** *(skipped if already populated)*: configures `config/providers.yaml`, auto-detects repo branches/commands into `config/repos.yaml`, and confirms `config/execution.yaml` & `config/evidence.yaml`.
@@ -132,7 +88,7 @@ Example starting a ticket (`US-201`) in your AI tool:
 │   └── orchestration/               # Optional end-to-end & multi-repo coordinator
 ├── .claude/                         # Claude Code settings; prepared workspaces may contain skill copies
 ├── config/                          # Generic config schemas (repos, providers, execution, evidence)
-├── scripts/                         # Bootstrap installer, gate-check.sh, Python Git & Claude hooks (hooks/adf_hooks.py)
+├── scripts/                         # gate-check.sh, Python Git & Claude hooks (hooks/adf_hooks.py)
 ├── docs/                            # Roadmap, ADRs (docs/decisions/), promoted specs (docs/specs/)
 ├── context/                         # Local, gitignored task context & evidence
 └── tests/                           # Automated framework self-tests
@@ -147,11 +103,11 @@ From the root of the framework repository:
 
 The Python-backed gate, evidence checks, setup verifier, repo detection, MCP rendering, orchestration helper, and optional Claude hook require Python with the pinned PyYAML dependency in `requirements.txt`. Until a workspace has a managed environment, point `ADF_PYTHON` at an isolated Python environment containing that dependency. These checks fail closed if the environment is unavailable.
 
-The legacy installer still uses Ruby to stamp the selected layout; its replacement is not yet complete.
+Ruby is not required anywhere in the framework.
 
 The plugin's preparation preview requires Python 3.10 or later and explicit confirmation. It can copy bundled assets into a workspace and provision hash-locked PyYAML in `.adf/venv`, while preserving conflicting or incomplete environments. The configuration interview and readiness checks have not yet been validated end-to-end.
 
-The discovery plugin bundles generated copies of shared workspace assets under `.agents/payload/`. After changing those source files, run `python scripts/build-plugin-payload.py --write` and review the generated changes. Running the command without `--write` checks for missing or stale files without changing them. The legacy installer is included temporarily for compatibility; the plugin preview does not execute it.
+The discovery plugin bundles generated copies of shared workspace assets under `.agents/payload/`. After changing those source files, run `python scripts/build-plugin-payload.py --write` and review the generated changes. Running the command without `--write` checks for missing or stale files without changing them.
 
 ## Documentation
 - Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)

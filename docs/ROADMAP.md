@@ -4,7 +4,7 @@ Date: 2026-12-02.
 
 Status: This repository is the **reusable framework product** (not a live single-project workspace). The 4+1 skills, configuration schemas, scripts, and automated tests are present, with architectural decisions in `docs/decisions/`. The source checkout uses plugin discovery for Claude; live client verification is pending.
 
-**Current transition:** Marketplace-first setup and Ruby removal are in progress under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md). The M3 description below records the earlier bootstrap milestone; its installer is not yet replaced. The full transition suite and live client validation remain pending.
+**Current transition:** Marketplace-first setup and Ruby removal are in progress under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md). The M3 description below records the earlier bootstrap milestone; its installer has been removed and replaced by plugin-based preparation. The full transition suite and live client validation remain pending.
 
 Sources used: `UserFlow-Setup Build.png`, `UserFlow-Skill-based.png`, `docs/decisions/`, and the current scaffold. Tool behavior (Claude Code, GitHub Copilot, Codex, MCP servers) changes often — verify current specs when implementing adapters and MCP catalog entries.
 
@@ -85,7 +85,7 @@ Recorded in `docs/decisions/`:
 **Goal:** Any developer can bootstrap the framework into Layouts A, B, C, or a custom path, run an interactive setup interview tailored to their runtime and providers, and verify readiness.
 
 **Deliverables**
-1. **Bootstrap script** (`scripts/install.sh`):
+1. **Bootstrap** (superseded by the plugin-based setup in [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md); the original `scripts/install.sh` has been removed):
    - Supports Layouts A (inside), B (alongside), C (single repo), and custom paths.
    - Links or places runtime discovery files (`AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, `.claude/skills/`, `.github/`) at the workspace root where the developer opens their session.
    - Configures `.git/info/exclude` (or `.gitignore`) when target repos should stay clean.
