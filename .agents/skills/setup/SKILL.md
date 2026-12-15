@@ -66,11 +66,11 @@ Consult `references/layouts-and-runtimes.md` and `references/mcp-catalog.yaml`.
    - If using **Claude Code** with Layout B (`alongside`) or `custom`, ask for explicit permission before adding registered sibling paths to `permissions.additionalDirectories` in `.claude/settings.json`. Preserve existing settings.
 
 5. **Generate MCP configs from the bundled catalog**:
-   - Map the team's providers from `config/providers.yaml` to catalog entries (`atlassian`, `github`, `azure-devops`).
-   - Run the managed Python interpreter with `.agents/skills/setup/scripts/render_mcp_config.py` for each selected runtime:
-     - **Claude Code** → `--runtime claude-code --output .mcp.json`
-     - **GitHub Copilot** → `--runtime github-copilot --output .vscode/mcp.json`
-     - **Codex** → `--runtime codex --output .codex/config.toml`
+   - Map the team's providers from `config/providers.yaml` to catalog entries (`atlassian`, `github`, `azure-devops`) and join them with commas for the required `--providers` argument (for example `--providers atlassian,github`).
+   - Run the managed Python interpreter with `.agents/skills/setup/scripts/render_mcp_config.py` for each selected runtime, always passing `--providers`. Omit `--output` first to preview without writing:
+     - **Claude Code** → `--runtime claude-code --providers <list> --output .mcp.json`
+     - **GitHub Copilot** → `--runtime github-copilot --providers <list> --output .vscode/mcp.json`
+     - **Codex** → `--runtime codex --providers <list> --output .codex/config.toml`
    - Never inject literal tokens; rely on OAuth or environment variable placeholders (`${GITHUB_TOKEN}`, `${AZURE_DEVOPS_ORG}`, `${AZURE_DEVOPS_EXT_PAT}`).
    - Existing identical files are preserved. If a file differs, stop and ask the developer to integrate the configuration manually; never overwrite it.
 
