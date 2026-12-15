@@ -12,7 +12,7 @@ git:
   use_worktrees: true           # Isolate task branches in git worktrees when supported
 
 fix_loop:
-  max_attempts: 10               # Stop and ask for human help after N failed fix attempts
+  max_attempts: 3                # Stop and ask for human help after N failed fix attempts
 
 specs:
   promote_on_deliver: true      # Copy approved spec from context/ to docs/specs/ on delivery

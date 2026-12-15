@@ -62,7 +62,7 @@ Update `context/tasks/<task-id>/progress.md` with:
 Evaluate whether the solution works, satisfies every acceptance criterion, and passes user testing (if required):
 
 - **If anything failed** (lint, tests, build, acceptance criteria, user testing, or PR review comments):
-  1. Check `fix_attempts` in `progress.md` against `fix_loop.max_attempts` in `config/execution.yaml` (default `5`).
+  1. Check `fix_attempts` in `progress.md` against `fix_loop.max_attempts` in `config/execution.yaml` (default `3`). `fix_attempts` counts consecutive approved fixes for the current failure; reset it to 0 when a new, unrelated failure appears or the failure is resolved, and keep the lifetime count in `total_fix_attempts`. Plain test runs that pass or only confirm a fix never consume an attempt.
   2. **If `fix_attempts >= max_attempts`**: **STOP immediately**, summarize every attempt and remaining blocker, and ask the user for guidance.
   3. Otherwise (**Gather Information and Fix**):
      - Review the failure logs/feedback and identify the **root cause** (do not suppress checks or skip tests to turn green).
