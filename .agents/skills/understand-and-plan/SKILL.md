@@ -27,7 +27,7 @@ Use this skill when starting work on a task (e.g., `"work on US-201"`), refreshi
 Using the logical operations in `references/provider-operations.md` for the configured `issue_tracker` and `docs` providers:
 1. Fetch the primary **story/task** and its parent **epic** (if any).
 2. Fetch **linked issues** (blockers, dependencies, related tickets).
-3. Search relevant **documentation** (Confluence pages, Azure Wiki, or repo docs) for architecture, business rules, and constraints.
+3. Search every selected, authorized **documentation** source (Confluence pages, Azure Wiki, or repo docs) for architecture, business rules, and constraints. Use `docs.sources` when present and nonempty; otherwise use the legacy single `docs.type` and `docs.space_key`. If both forms have values or a source is invalid, report the conflict and stop before contacting providers. Report an unavailable or unauthorized source explicitly; never claim it was searched or silently omit it.
 4. Include **meeting transcripts** if provided by the user *(optional)*.
 
 ### Step 3 — Analyze & Summarize

@@ -14,7 +14,9 @@ Skills use **logical operations** so the workflow stays identical regardless of 
 
 ## Documentation Operations
 
+`docs.sources` is a list of `{type, space_key}` mappings. Search every selected, authorized source using that source's `space_key`, and record each source separately. An empty or absent list falls back to the legacy `docs.type` and `docs.space_key`; `type: none` means no documentation source. Do not mix populated legacy and list forms. If a selected source is unavailable or access is not authorized, report it and follow the readiness process rather than silently treating it as searched.
+
 | Logical Operation | Confluence (`confluence`) | Azure Wiki (`azure-wiki`) | Repo Docs (`repo-docs`) |
 |---|---|---|---|
-| **Search project docs** | Atlassian MCP: search pages in `docs.space_key` matching epic/domain keywords | Azure DevOps MCP / `az devops wiki page` search in `docs.space_key` | Search Markdown/ADR files under `docs.space_key` (default `docs/`) |
+| **Search project docs** | Atlassian MCP: search pages in the selected source's `space_key` matching epic/domain keywords | Azure DevOps MCP / `az devops wiki page` search in the selected source's `space_key` | Search Markdown/ADR files under the selected source's `space_key` (legacy default `docs/`) |
 | **Read page & timestamp** | Fetch page body + last modified date for `context.md` Sources table | Fetch wiki page + revision info | Read file + `git log -1 --format=%cI -- <path>` |

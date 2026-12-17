@@ -116,6 +116,12 @@ def main() -> int:
     if not args.confirmed:
         print("SETUP BLOCKED: explicit confirmation is required before provisioning.", file=sys.stderr)
         return 2
+    if sys.version_info[:2] == (3, 10):
+        print(
+            "WARNING: Python 3.10 no longer receives upstream security fixes; "
+            "consider upgrading to a supported version.",
+            file=sys.stderr,
+        )
     try:
         executable = provision(args.workspace.resolve(), LOCK)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:

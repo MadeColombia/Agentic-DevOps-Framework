@@ -1,6 +1,8 @@
 """Tests for safe Python dependency provisioning."""
 
+import contextlib
 import importlib.util
+import io
 import subprocess
 import sys
 import tempfile
@@ -36,6 +38,21 @@ class ProvisionTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("confirmation", result.stderr)
         self.assertFalse((self.workspace / ".adf").exists())
+
+    def test_end_of_life_python_warns_without_blocking_compatible_version(self):
+        """Warn for Python 3.10 while continuing with an approved request."""
+        for version, expects_warning in (((3, 10, 0), True), ((3, 14, 0), False)):
+            with self.subTest(version=version):
+                stderr = io.StringIO()
+                with (
+                    mock.patch.object(sys, "argv", ["provision_python", "--workspace", str(self.workspace), "--confirmed"]),
+                    mock.patch.object(sys, "version_info", version),
+                    mock.patch.object(provision_python, "provision", return_value=self.workspace / "python"),
+                    contextlib.redirect_stderr(stderr),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    self.assertEqual(provision_python.main(), 0)
+                self.assertEqual("no longer receives upstream security fixes" in stderr.getvalue(), expects_warning)
 
     def test_new_and_existing_environment(self):
         """Install with locked wheels once, then reuse the verified environment."""

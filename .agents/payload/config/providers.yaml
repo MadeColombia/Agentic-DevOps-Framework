@@ -12,8 +12,9 @@ issue_tracker:
     ready_for_review: "In Review"
 
 docs:
-  type: ""                      # confluence | repo-docs | azure-wiki | none
-  space_key: ""                 # Confluence space key or repo docs path
+  type: ""                      # Legacy single source: confluence | repo-docs | azure-wiki | none
+  space_key: ""                 # Legacy source's space key or repo docs path
+  sources: []                   # Multiple or new sources: [{type: ..., space_key: ...}]
 
 git:
   type: ""                      # github | azure-devops

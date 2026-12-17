@@ -50,6 +50,25 @@ It will walk you through:
    - GitHub Copilot / VS Code → `.vscode/mcp.json`
 3. **Verification**: checks local files and configuration, then confirms live provider and requested hook behavior before reporting readiness.
 
+The interview offers one issue tracker and one or more documentation sources. If your team uses Azure Boards, it can suggest Azure Repos and Azure Wiki; you can change either choice. Existing single-documentation-source configurations remain supported. Setup asks before connecting to external services.
+
+For teams editing provider configuration directly, multiple documentation sources use this shape:
+
+```yaml
+docs:
+  type: ""
+  space_key: ""
+  sources:
+    - type: repo-docs
+      space_key: docs
+    - type: confluence
+      space_key: TEAM
+```
+
+For an existing single-source configuration, keep `type` and `space_key` with `sources` empty or absent. Do not populate both forms; use `type: none` with an empty list when no documentation source is selected.
+
+An existing compatible Python 3.10 or later can be used without an automatic upgrade. Python 3.10 has reached the end of upstream security support, so setup warns before proceeding. When installation is needed, setup recommends a tested, supported version and asks for approval.
+
 ### Step 4 — Authenticate your local tools *(never commit secrets)*
 - **Atlassian (Jira + Confluence)**: authenticate via browser OAuth in your runtime (e.g. `/mcp` in Claude Code).
 - **GitHub**: export `GITHUB_TOKEN` in your local shell profile (`~/.zshrc` / `~/.bashrc`).

@@ -65,6 +65,39 @@ def git_check(workspace: Path, *arguments: str) -> bool:
     return result.returncode == 0
 
 
+def validate_documentation_sources(value: object) -> None:
+    """Reject ambiguous documentation configuration without exposing its contents."""
+    if not isinstance(value, dict):
+        raise ValueError("docs must be a mapping")
+    legacy_type = value.get("type", "")
+    legacy_space = value.get("space_key", "")
+    sources = value.get("sources", [])
+    if not isinstance(legacy_type, str) or not isinstance(legacy_space, str):
+        raise ValueError("legacy documentation type and space_key must be strings")
+    if legacy_type not in ("", "none", "confluence", "repo-docs", "azure-wiki"):
+        raise ValueError("unsupported legacy documentation source")
+    if not isinstance(sources, list):
+        raise ValueError("docs.sources must be a list")
+    if sources and (legacy_type or legacy_space):
+        raise ValueError("choose either legacy documentation settings or docs.sources")
+    if not sources and legacy_type in ("", "none") and legacy_space:
+        raise ValueError("documentation space_key requires a selected source")
+    seen = set()
+    for source in sources:
+        if not isinstance(source, dict) or set(source) != {"type", "space_key"}:
+            raise ValueError("each documentation source must contain type and space_key")
+        kind = source["type"]
+        space = source["space_key"]
+        if not isinstance(kind, str) or kind not in ("confluence", "repo-docs", "azure-wiki"):
+            raise ValueError("unsupported documentation source")
+        if not isinstance(space, str) or not space.strip():
+            raise ValueError("each documentation source needs a space key or path")
+        key = (kind, space.strip())
+        if key in seen:
+            raise ValueError("duplicate documentation source")
+        seen.add(key)
+
+
 def verify(workspace: Path, config_dir: Path) -> int:
     """Check existing workspace files, Git ignores, and configuration hygiene."""
     checks = Verifier()
@@ -96,6 +129,13 @@ def verify(workspace: Path, config_dir: Path) -> int:
             checks.check(True, f"config/{name} parses as YAML mapping")
             if name == "providers.yaml":
                 checks.check("runtime" not in data, "config/providers.yaml has no team-wide runtime lock")
+                if "docs" in data:
+                    try:
+                        validate_documentation_sources(data["docs"])
+                    except ValueError as exc:
+                        checks.check(False, f"config/providers.yaml documentation: {exc}")
+                    else:
+                        checks.check(True, "config/providers.yaml documentation sources are unambiguous")
             if name == "repos.yaml" and isinstance(data.get("repos"), list):
                 for repo in data["repos"]:
                     if isinstance(repo, dict) and isinstance(repo.get("path"), str) and repo["path"]:

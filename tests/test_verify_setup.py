@@ -108,6 +108,43 @@ class VerifySetupTests(unittest.TestCase):
         self.assertIn(".mcp.json JSON error", result.stdout)
         self.assertNotIn("LOCAL SETUP CHECK PASS", result.stdout)
 
+    def test_documentation_sources_accept_legacy_and_multiple(self):
+        """Accept existing single-source configurations and selected source lists."""
+        for docs in (
+            "  type: confluence\n  space_key: TEAM\n",
+            "  type: ''\n  space_key: ''\n  sources:\n"
+            "    - type: confluence\n      space_key: TEAM\n"
+            "    - type: repo-docs\n      space_key: docs\n",
+            "  type: none\n  space_key: ''\n  sources: []\n",
+        ):
+            with self.subTest(docs=docs):
+                (self.workspace / "config" / "providers.yaml").write_text(
+                    "docs:\n" + docs, encoding="utf-8"
+                )
+                result = self.run_verifier(direct=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("documentation sources are unambiguous", result.stdout)
+
+    def test_invalid_documentation_sources_block_readiness(self):
+        """Reject conflicting, unknown, malformed, or repeated selections."""
+        for docs in (
+            "  type: confluence\n  space_key: TEAM\n  sources:\n"
+            "    - type: repo-docs\n      space_key: docs\n",
+            "  sources: invalid\n",
+            "  sources:\n    - type: none\n      space_key: docs\n",
+            "  sources:\n    - type: confluence\n      space_key: ''\n",
+            "  sources:\n    - type: repo-docs\n      space_key: docs\n"
+            "    - type: repo-docs\n      space_key: docs\n",
+        ):
+            with self.subTest(docs=docs):
+                (self.workspace / "config" / "providers.yaml").write_text(
+                    "docs:\n" + docs, encoding="utf-8"
+                )
+                result = self.run_verifier(direct=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("config/providers.yaml documentation:", result.stdout)
+                self.assertNotIn("LOCAL SETUP CHECK PASS", result.stdout)
+
     def test_secret_detection_fails_without_exposing_value(self):
         """Reject hardcoded credentials without including them in the output."""
         secret = "ghp_" + "a" * 24
