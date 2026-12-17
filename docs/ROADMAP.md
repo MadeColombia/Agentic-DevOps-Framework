@@ -1,10 +1,16 @@
 # Agentic DevOps Framework: Development Roadmap
 
-Date: 2026-12-02.
+Last updated: 2026-12-17.
 
-Status: This repository is the **reusable framework product** (not a live single-project workspace). The 4+1 skills, configuration schemas, scripts, and automated tests are present, with architectural decisions in `docs/decisions/`. The source checkout uses plugin discovery for Claude; live client verification is pending.
+Status: This repository is the **reusable framework product** (not a live single-project workspace). The 4+1 skills, configuration schemas, scripts, and automated tests are present, with architectural decisions in `docs/decisions/`. Marketplace-first setup is implemented, but its latest interview and hosted distribution still need live validation.
 
-**Current transition:** Marketplace-first setup and Ruby removal are in progress under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md). The M3 description below records the earlier bootstrap milestone; its installer has been removed and replaced by plugin-based preparation. The full transition suite and live client validation remain pending. Codex support was retired during ADF-1; references to Codex below describe the earlier scope.
+**Current transition:** Under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md), plugin-based preparation replaces the removed bootstrap installer and framework helpers use managed Python rather than Ruby. Codex support was retired during ADF-1. The setup interview now offers clearer explanations, evidence-based layout and runtime recommendations, multiple documentation sources, and an Azure DevOps shortcut. Searching multiple documentation sources is instruction-driven and has not been verified against live providers.
+
+**Validation snapshot:**
+- The full Windows framework suite passed on the changes later committed as `1e9ae7e`: 6 test scripts passed, 0 failed. Two directory-symlink safety tests were skipped because the account could not create directory symlinks; they remain unverified in a suitable environment.
+- The user reported local-source smoke tests on a Mac using commit `1aae080`: Claude Code 2.1.348 discovered and ran setup, including cancellation and approved preparation; VS Code 1.150.0 discovered and ran setup through the local plugin. These observations do not verify the later setup interview changes.
+- Re-testing the revised interview in Claude Code and Copilot is deferred. Hosted URL and private-repository access remain unverified; the hosted URL test is deferred, not waived. Live provider routing and the M5 pilot also remain pending.
+- Local `main` contains the ADF-1 implementation; no Git remote is configured in this checkout. CI execution and hosted publication have not been verified.
 
 Sources used: `UserFlow-Setup Build.png`, `UserFlow-Skill-based.png`, `docs/decisions/`, and the current scaffold. Tool behavior (Claude Code, GitHub Copilot, Codex, MCP servers) changes often — verify current specs when implementing adapters and MCP catalog entries.
 
@@ -15,7 +21,7 @@ Sources used: `UserFlow-Setup Build.png`, `UserFlow-Skill-based.png`, `docs/deci
 Recorded in `docs/decisions/`:
 - **Reusable & adaptable** ([ADR-0001](decisions/0001-reusable-framework-and-bootstrap-install.md)): no hardcoded client keys, paths, or secrets in this repo; supports Layouts A (inside), B (alongside), C (single repo), and custom paths via workspace-root linking and upgrade-safe configs.
 - **4 main skills + optional orchestrator** ([ADR-0002](decisions/0002-four-phase-skill-architecture.md)): `setup`, `understand-and-plan`, `develop-and-validate`, `deliver`, plus optional `orchestration`, each modularized internally (`templates/`, `references/`, `scripts/`) with hard stop-gates and provider-neutral steps.
-- **Per-user multi-runtime & layered gates** ([ADR-0003](decisions/0003-multi-runtime-and-layered-enforcement.md)): supports Claude Code, GitHub Copilot, and Codex on the same team; bundles an MCP catalog tailored via an interactive `setup` interview; enforces safety gates via portable scripts + Git hooks plus optional native hooks.
+- **Per-user multi-runtime & layered gates** ([ADR-0003](decisions/0003-multi-runtime-and-layered-enforcement.md)): supports Claude Code and GitHub Copilot on the same team; bundles an MCP catalog tailored via an interactive `setup` interview; enforces safety gates via portable scripts + Git hooks plus optional native hooks.
 - **Automated self-tests now, Beta Pilot on first project** ([ADR-0004](decisions/0004-verification-and-beta-pilot-strategy.md)): deterministic plumbing is tested in `tests/` during build; live MCP + real-project runs happen in M5.
 
 ---
@@ -25,7 +31,7 @@ Recorded in `docs/decisions/`:
 **Goal:** Core architectural decisions are written down, the repo structure matches the 4+1 skill model, and Git ignore rules protect local context.
 
 **Deliverables**
-1. Git repository initialized and pushed with `.gitignore` covering `context/` and local worktree/settings files.
+1. Git repository initialized with `.gitignore` covering `context/` and local worktree/settings files. Hosted publishing is pending.
 2. `.agents/skills/` restructured into `setup`, `understand-and-plan`, `develop-and-validate`, `deliver`, and `orchestration` (with `templates/`, `references/`, `scripts/` subfolders). Plugin preparation creates Claude copies without symlinks.
 3. Top-level `scripts/`, `tests/`, and `docs/decisions/` directories created.
 4. ADRs recorded in `docs/decisions/` (`0001`–`0004`) and `docs/ROADMAP.md` aligned with them.
@@ -61,7 +67,7 @@ Recorded in `docs/decisions/`:
 
 ## M2. Portable Gates, Evidence Checks & Enforcement Hooks
 
-**Goal:** Enforce core safety policies (`plan_before_code`, `before_pr`, protected branches, required evidence) deterministically across Claude Code, GitHub Copilot, and Codex.
+**Goal:** Enforce core safety policies (`plan_before_code`, `before_pr`, protected branches, required evidence) deterministically across Claude Code and GitHub Copilot.
 
 **Deliverables**
 1. **Portable gate scripts** in `scripts/` (and `develop-and-validate/scripts/`):
@@ -97,11 +103,11 @@ Recorded in `docs/decisions/`:
    - Runs a two-part interactive questionnaire:
      - *Team/project*: issue tracker, docs, git host, repos (with auto-detection of stack, test/lint/build commands, default branch, PR template), policies, and evidence.
      - *Developer-local*: runtime(s) (Claude Code / Copilot), install layout/path, MCP config generation, and auth/env-var check.
-   - Runs `setup/scripts/verify-setup.sh` (checks skills load, YAML parses, registered repos exist, `context/` is ignored, hooks/adapters are wired).
+   - Runs `setup/scripts/verify-setup.sh` for local file and configuration checks. Live client discovery, provider access, and hook enforcement require separate verification.
 4. **`README.md`** with a quick-start guide for adopting teams and developers.
 5. **Automated installer & verify tests** in `tests/` running against temporary simulated A, B, C, and custom-path repositories.
 
-**Done when:** Automated tests pass across all four install modes (A, B, C, custom path), verify-setup exits 0, and re-running the installer preserves customized `config/*.yaml`.
+**Done when:** Automated tests pass across all four preparation layouts (A, B, C, custom path), verify-setup exits 0, and repeating preparation preserves customized `config/*.yaml`.
 
 **Depends on:** M2.
 
@@ -189,7 +195,7 @@ M5  Beta Pilot on first real project & hardening
 |---|---|---|
 | Distribution model & Layouts A/B/C/custom | Marketplace transition in progress | [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md) |
 | 4 main skills + optional orchestration & Deliver order | Decided | [ADR-0002](decisions/0002-four-phase-skill-architecture.md) |
-| Per-user multi-runtime (Claude / Copilot / Codex), MCP catalog & layered gates | Decided | [ADR-0003](decisions/0003-multi-runtime-and-layered-enforcement.md) |
+| Per-user multi-runtime (Claude / Copilot), MCP catalog & layered gates | Decided; Codex retired | [ADR-0003](decisions/0003-multi-runtime-and-layered-enforcement.md) |
 | Automated framework self-tests now, Beta Pilot on first project | Decided | [ADR-0004](decisions/0004-verification-and-beta-pilot-strategy.md) |
 | Client/company MCP & data restrictions | Open (needed at M5) | Verify with adopting project before connecting client MCPs |
 | Marketplace adoption experience | Open (needed at M5) | Evaluate during Beta Pilot |
@@ -201,6 +207,6 @@ M5  Beta Pilot on first real project & hardening
 - [x] M0: ADRs recorded, 4+1 skill structure in place, roadmap aligned, `context/` gitignored
 - [x] M1: `config/*.yaml` schemas & skill templates finalized, schema validation test passes
 - [x] M2: Portable gate/evidence scripts & Git hooks (+ optional Claude adapter) verified by automated tests
-- [x] M3: Bootstrap installer, MCP catalog, `setup` skill & `README.md` verified across A/B/C/custom layouts
-- [x] M4: `understand-and-plan`, `develop-and-validate`, `deliver`, `orchestration` & `repos.sh` complete; contract tests pass
+- [x] M3: Earlier bootstrap milestone completed; plugin-based preparation now replaces the installer and has local layout coverage
+- [ ] M4: Skills, orchestration, and local contract checks are present; CI execution remains unverified
 - [ ] M5: Beta Pilot completed on first real project across runtimes; framework hardened
