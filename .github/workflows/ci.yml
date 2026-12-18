@@ -1,0 +1,60 @@
+name: Framework CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Self-Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+
+    steps:
+      - name: Preserve LF line endings for shell scripts
+        run: git config --global core.autocrlf false
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify plugin payload has no drift
+        run: python scripts/build-plugin-payload.py
+
+      - name: Provision isolated .adf/venv environment
+        run: python .agents/skills/setup/scripts/provision_python.py --workspace . --confirmed
+
+      - name: Run Python unit test suite
+        shell: bash
+        run: |
+          if [ -x ".adf/venv/bin/python" ]; then
+            ADF_PY="$PWD/.adf/venv/bin/python"
+          else
+            ADF_PY="$PWD/.adf/venv/Scripts/python.exe"
+          fi
+          "$ADF_PY" -m unittest discover -v tests
+
+      - name: Run full shell and contract test suite
+        shell: bash
+        run: |
+          if [ -x ".adf/venv/bin/python" ]; then
+            export ADF_PYTHON="$PWD/.adf/venv/bin/python"
+          else
+            export ADF_PYTHON="$PWD/.adf/venv/Scripts/python.exe"
+          fi
+          bash tests/run-tests.sh
