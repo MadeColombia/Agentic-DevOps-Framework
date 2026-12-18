@@ -121,7 +121,7 @@ import sys
 from pathlib import Path
 servers = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["mcpServers"]
 assert servers["atlassian"]["url"]
-assert servers["github"]["headers"]["Authorization"] == "Bearer ${GITHUB_TOKEN}"
+assert servers["github"]["headers"]["Authorization"] == "Bearer $" + "{GITHUB_TOKEN}"
 assert servers["azure-devops"]["command"] == "npx"
 ' "$CLAUDE_MCP"
 
@@ -131,7 +131,7 @@ import sys
 from pathlib import Path
 servers = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["servers"]
 assert servers["atlassian"]["url"]
-assert servers["github"]["headers"]["Authorization"] == "Bearer ${env:GITHUB_TOKEN}"
+assert servers["github"]["headers"]["Authorization"] == "Bearer $" + "{env:GITHUB_TOKEN}"
 ' "$COPILOT_MCP"
 
 assert_pass "verify-setup.sh passes with both rendered MCP configs present" \
