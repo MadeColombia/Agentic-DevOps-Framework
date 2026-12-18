@@ -4,10 +4,10 @@ Last updated: 2026-12-18.
 
 Status: This repository is the **reusable framework product** (not a live single-project workspace). The 4+1 skills, configuration schemas, scripts, automated tests, and cross-platform CI are complete, with architectural decisions in `docs/decisions/` and hosted marketplace-first setup verified on GitHub.
 
-**Marketplace transition (completed):** Under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md), plugin-based preparation replaces the removed bootstrap installer and framework helpers use managed Python rather than Ruby. Codex support was retired during ADF-1. The setup interview offers plain-language explanations, evidence-based layout and runtime recommendations, multiple documentation sources, and an Azure DevOps shortcut.
+**Marketplace transition (completed):** Under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md), plugin-based preparation replaces the removed bootstrap installer and framework helpers use managed Python rather than Ruby. Codex support was retired during ADF-1. The setup interview offers plain-language explanations, evidence-based layout and runtime recommendations, multiple documentation sources, an Azure DevOps shortcut, and browser-first MCP sign-in (`OAuth` / interactive login wherever supported, with `--azure-org` support).
 
 **Validation snapshot:**
-- Cross-platform GitHub Actions CI (`.github/workflows/ci.yml`) runs on every push and PR across **`ubuntu-latest`**, **`macos-latest`**, and **`windows-latest`**: all 73 Python unit tests (with 0 skipped on Linux/macOS, covering both directory-symlink safety checks, and cross-drive NTFS junction resolution on Windows) and all 6 shell/contract test scripts (`shellcheck` included) pass.
+- Cross-platform GitHub Actions CI (`.github/workflows/ci.yml`) runs on every push and PR across **`ubuntu-latest`**, **`macos-latest`**, and **`windows-latest`**: all 74 Python unit tests (with 0 skipped on Linux/macOS, covering both directory-symlink safety checks, and cross-drive NTFS junction resolution on Windows) and all 6 shell/contract test scripts (`shellcheck` included) pass.
 - Hosted GitHub URL smoke tests passed on macOS on `2026-12-18` ([marketplace-smoke-tests.md](marketplace-smoke-tests.md)): `claude plugin validate .` passed with 0 warnings; **Claude Code 2.1.348** installed `agentic-devops@agentic-devops-framework` from `https://github.com/MadeColombia/Agentic-DevOps-Framework.git` and verified the revised setup interview (cancellation left `/tmp/adf smoke test` untouched; approval materialized `.agents/skills`, `.claude/skills`, `.github/copilot-instructions.md`, and `.adf/venv`, reporting `workspace prepared` without premature readiness claims; unreachable URLs reported a clear blocker). **VS Code 1.150.0 (GitHub Copilot)** opened the prepared workspace and discovered `.github/copilot-instructions.md`, `AGENTS.md`, and all 5 skills.
 - Private-repository org/access policies, live external provider routing (including multi-source documentation lookup), and real-project adoption remain scheduled for the **M5 Beta Pilot**.
 
@@ -97,7 +97,7 @@ Recorded in `docs/decisions/`:
    - Upgrade-safe: updates framework files without overwriting customized `config/*.yaml`.
 2. **Bundled MCP Catalog** in `.agents/skills/setup/references/` and `templates/`:
    - Provider definitions for Atlassian (Jira + Confluence), GitHub, and Azure DevOps.
-   - Runtime output templates for Claude Code (`.mcp.json`) and GitHub Copilot/VS Code (`.vscode/mcp.json`) using env-var placeholders or OAuth (never hardcoded secrets).
+   - Runtime output templates for Claude Code (`.mcp.json`) and GitHub Copilot/VS Code (`.vscode/mcp.json`) preferring browser OAuth / interactive sign-in wherever supported and falling back to env-var placeholders only where required (never hardcoded secrets).
 3. **`setup` skill** (`.agents/skills/setup/SKILL.md`):
    - Runs a two-part interactive questionnaire:
      - *Team/project*: issue tracker, docs, git host, repos (with auto-detection of stack, test/lint/build commands, default branch, PR template), policies, and evidence.
