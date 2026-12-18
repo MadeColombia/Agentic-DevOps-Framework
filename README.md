@@ -57,13 +57,12 @@ my-devops-workspace/                   parent-folder/                         my
 Choose your AI coding tool below. Installing the plugin only makes the `setup` skill discoverable; it makes **no changes** to your files until you run `setup` and approve its preview.
 
 #### Option A: Claude Code
-1. Inside an active Claude Code session, register the repository as a plugin marketplace:
+1. Inside an active Claude Code session (v2.1.275+), add the marketplace and install the **`agentic-devops`** plugin in one step:
    ```text
-   /plugin marketplace add https://github.com/MadeColombia/Agentic-DevOps-Framework.git
+   /plugin install agentic-devops --marketplace MadeColombia/Agentic-DevOps-Framework
    ```
-   *(Shorthand `/plugin marketplace add MadeColombia/Agentic-DevOps-Framework` or SSH `git@github.com:MadeColombia/Agentic-DevOps-Framework.git` also work.)*
-2. Open `/plugin` and install **`agentic-devops`** from the **`agentic-devops-framework`** catalog ([Claude Code plugin docs](https://code.claude.com/docs/en/plugins/install)).
-3. Open Claude Code in the folder you want to prepare and prompt:
+   *(Or in two steps: `/plugin marketplace add https://github.com/MadeColombia/Agentic-DevOps-Framework.git` followed by `/plugin` → install **`agentic-devops`** from **`agentic-devops-framework`**. See [Claude Code plugin docs](https://code.claude.com/docs/en/plugins/install).)*
+2. Open Claude Code in the folder you want to prepare and prompt:
    ```text
    Run the setup skill
    ```

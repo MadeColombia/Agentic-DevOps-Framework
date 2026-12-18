@@ -1,5 +1,6 @@
 {
   "name": "agentic-devops-framework",
+  "description": "Reusable DevOps workflow plugin and safety gates for Claude Code and GitHub Copilot.",
   "owner": {
     "name": "Agentic DevOps Framework"
   },

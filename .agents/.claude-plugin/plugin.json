@@ -1,5 +1,8 @@
 {
   "name": "agentic-devops",
   "version": "0.1.0",
+  "author": {
+    "name": "Agentic DevOps Framework"
+  },
   "description": "Agentic DevOps workflow skills, workspace preparation, MCP configuration, and delivery safety gates for Claude Code and GitHub Copilot."
 }
