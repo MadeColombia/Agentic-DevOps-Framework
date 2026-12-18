@@ -123,15 +123,18 @@ servers = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["mcpServers"
 assert servers["atlassian"]["url"]
 assert servers["github"]["headers"]["Authorization"] == "Bearer $" + "{GITHUB_TOKEN}"
 assert servers["azure-devops"]["command"] == "npx"
+assert "env" not in servers["azure-devops"]
 ' "$CLAUDE_MCP"
 
-assert_pass "Copilot .vscode/mcp.json has servers with \${env:...} placeholders" bash "$RUN_PYTHON" -c '
+assert_pass "Copilot .vscode/mcp.json uses browser OAuth for GitHub and interactive Azure DevOps" bash "$RUN_PYTHON" -c '
 import json
 import sys
 from pathlib import Path
 servers = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["servers"]
 assert servers["atlassian"]["url"]
-assert servers["github"]["headers"]["Authorization"] == "Bearer $" + "{env:GITHUB_TOKEN}"
+assert "headers" not in servers["github"]
+assert "env" not in servers["azure-devops"]
+assert "$" + "{env:AZURE_DEVOPS_ORG}" in servers["azure-devops"]["args"]
 ' "$COPILOT_MCP"
 
 assert_pass "verify-setup.sh passes with both rendered MCP configs present" \

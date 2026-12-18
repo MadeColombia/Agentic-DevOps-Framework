@@ -156,12 +156,12 @@ For a single legacy source, keep `type` and `space_key` populated with `sources`
 
 The framework ships a secret-free MCP catalog ([`.agents/skills/setup/references/mcp-catalog.yaml`](.agents/skills/setup/references/mcp-catalog.yaml)). Setup automatically maps your chosen issue tracker, documentation sources, and Git host to the required MCP server(s):
 
-| Catalog Entry | Used For | Transport & Endpoint / Command | How You Authenticate Locally |
+| Catalog Entry | Used For | Transport & Endpoint / Command | How You Authenticate Locally (Browser-First) |
 |---|---|---|---|
-| **`atlassian`** | **Jira** (issues) & **Confluence** (docs) | **HTTP** — `https://mcp.atlassian.com/v2/mcp` | **Browser OAuth**: Run `/mcp` in Claude Code (or trigger OAuth on first tool call in VS Code) and sign in via your browser. No env vars needed. |
-| **`github`** | **GitHub** (repos, PRs) & **GitHub Issues** | **HTTP** — `https://api.githubcopilot.com/mcp/` | **Bearer Token env var**: Export `GITHUB_TOKEN` (PAT with repo / pull-request scope) in `~/.zshrc` or `~/.bashrc`. *(Rendered as `${GITHUB_TOKEN}` in `.mcp.json` and `${env:GITHUB_TOKEN}` in `.vscode/mcp.json`.)* |
-| **`azure-devops`** | **Azure Boards**, **Azure Repos**, & **Azure Wiki** | **stdio** — `npx -y @azure-devops/mcp ${AZURE_DEVOPS_ORG}` | **Environment variables / CLI**: Export `AZURE_DEVOPS_ORG` and `AZURE_DEVOPS_EXT_PAT` in your shell profile (or sign in locally with `az login`). |
-| *(No MCP needed)* | **`repo-docs`** (local repository Markdown docs) | Local filesystem | Uses files directly inside the repository — no external MCP server is added. |
+| **`atlassian`** | **Jira** (issues) & **Confluence** (docs) | **HTTP** — `https://mcp.atlassian.com/v2/mcp` | **Browser OAuth** *(both runtimes)*: Run `/mcp` in Claude Code or sign in when prompted in VS Code. Zero tokens or env vars needed. |
+| **`github`** | **GitHub** (repos, PRs) & **GitHub Issues** | **HTTP** — `https://api.githubcopilot.com/mcp/` | **VS Code / Copilot**: **Built-in Browser OAuth** (automatic — no token needed).<br>**Claude Code**: Export `GITHUB_TOKEN` (PAT with repo / PR scope) in `~/.zshrc` or `~/.bashrc` *(GitHub's remote endpoint blocks third-party OAuth registration outside VS Code)*. |
+| **`azure-devops`** | **Azure Boards**, **Azure Repos**, & **Azure Wiki** | **stdio** — `npx -y @azure-devops/mcp <org>` | **Interactive Browser Sign-In** *(both runtimes)*: Opens a Microsoft account login window in your browser on first tool call — **no PAT required** (`az login` via `--authentication azcli` is also supported). Setup plugs in your Azure DevOps org via `--azure-org` (or uses `${AZURE_DEVOPS_ORG}` if omitted). |
+| *(No MCP needed)* | **`repo-docs`** (local repository Markdown docs) | Local filesystem | Reads Markdown files directly inside the repository — no external MCP server is added. |
 
 ---
 

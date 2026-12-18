@@ -68,14 +68,14 @@ Consult `references/layouts-and-runtimes.md` and `references/mcp-catalog.yaml`.
 
 5. **Generate MCP configs from the bundled catalog**:
    - Map the tracker, Git host, and every selected documentation source from `config/providers.yaml` to catalog entries (`atlassian`, `github`, `azure-devops`), deduplicate them, and join them with commas for the required `--providers` argument (for example `--providers atlassian,github`). Jira and Confluence map to `atlassian`; GitHub and GitHub Issues to `github`; Azure services to `azure-devops`. Repository docs require no MCP server by themselves. Legacy `docs.type` is the single source only when `docs.sources` is empty or absent. If both forms have values or a source is invalid, report the conflict and stop before generating MCP configuration or contacting providers. If no external provider is selected, explain that no MCP configuration is needed instead of running the renderer.
-   - Run the managed Python interpreter with `.agents/skills/setup/scripts/render_mcp_config.py` for each selected runtime, always passing `--providers`. Omit `--output` first to preview without writing:
+   - Run the managed Python interpreter with `.agents/skills/setup/scripts/render_mcp_config.py` for each selected runtime, always passing `--providers` (plus `--azure-org <org>` when `azure-devops` is selected and the Azure DevOps organization slug is known). Omit `--output` first to preview without writing:
      - **Claude Code** → `--runtime claude-code --providers <list> --output .mcp.json`
      - **GitHub Copilot** → `--runtime github-copilot --providers <list> --output .vscode/mcp.json`
-   - Never inject literal tokens; rely on OAuth or environment variable placeholders (`${GITHUB_TOKEN}`, `${AZURE_DEVOPS_ORG}`, `${AZURE_DEVOPS_EXT_PAT}`).
+   - Never inject literal tokens; rely on browser OAuth / interactive sign-in wherever supported (Atlassian on both runtimes, GitHub on VS Code/Copilot, and Azure DevOps interactive browser sign-in), using environment variable placeholders only where required (`${GITHUB_TOKEN}` for GitHub on Claude Code, and `${AZURE_DEVOPS_ORG}` only if `--azure-org` was omitted).
    - Existing identical files are preserved. If a file differs, stop and ask the developer to integrate the configuration manually; never overwrite it.
 
 6. **Auth readiness & Git hooks**:
-   - Tell the developer which environment variables must be exported in their local shell profile (or how to run `/mcp` browser OAuth for Atlassian).
+   - Guide the developer through browser-first sign-in for their selected providers: browser OAuth for Atlassian (`/mcp` in Claude Code or browser prompt in VS Code), built-in GitHub browser sign-in in VS Code, and interactive Microsoft browser sign-in on first tool call for Azure DevOps. Ask them to export `GITHUB_TOKEN` in their local shell profile only when using GitHub MCP in Claude Code (and `AZURE_DEVOPS_ORG` only if `--azure-org` was not set).
    - For plugin workspaces, report each hook that was written and each that was skipped with its reason. Written hooks are not proof of enforcement; claim enforcement only after a protected-branch commit is actually blocked. For an existing legacy workspace, confirm the developer's hook preferences before replacing legacy shims.
 
 ### Step 3 — Verify Readiness Loop (`Is everything ready?`)

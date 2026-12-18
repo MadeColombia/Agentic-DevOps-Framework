@@ -6,6 +6,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from typing import Optional
 
 import yaml
 
@@ -15,6 +16,7 @@ from yaml_config import load_mapping
 
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 ENV_PLACEHOLDER = re.compile(r"\$\{([A-Z0-9_]+)\}")
+ORG_SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
 
 def env_name(value: object) -> str:
@@ -22,6 +24,16 @@ def env_name(value: object) -> str:
     if not isinstance(value, str) or not ENV_NAME.fullmatch(value):
         raise ValueError("provider environment variable name is invalid")
     return value
+
+
+def valid_azure_org(value: Optional[str]) -> Optional[str]:
+    """Validate an optional Azure DevOps organization slug."""
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned or not ORG_SLUG.fullmatch(cleaned):
+        raise ValueError("invalid Azure DevOps organization name")
+    return cleaned
 
 
 def required_string(mapping: dict, key: str) -> str:
@@ -32,14 +44,26 @@ def required_string(mapping: dict, key: str) -> str:
     return value
 
 
-def render_provider(provider: object, runtime: str) -> dict:
-    """Build one server entry with references rather than literal credentials."""
+def resolve_auth(provider: dict, runtime: str) -> dict:
+    """Resolve provider auth metadata with any runtime-specific override."""
+    raw_auth = provider.get("auth", {})
+    if not isinstance(raw_auth, dict):
+        raise ValueError("provider auth must be a mapping")
+    runtime_overrides = raw_auth.get("runtimes", {})
+    if runtime_overrides is not None and not isinstance(runtime_overrides, dict):
+        raise ValueError("provider auth.runtimes must be a mapping")
+    override = (runtime_overrides or {}).get(runtime, {})
+    if not isinstance(override, dict):
+        raise ValueError(f"provider auth override for {runtime} must be a mapping")
+    return {**raw_auth, **override}
+
+
+def render_provider(provider: object, runtime: str, azure_org: Optional[str] = None) -> dict:
+    """Build one server entry with browser-first defaults and zero literal tokens."""
     if not isinstance(provider, dict):
         raise ValueError("provider definition must be a mapping")
     transport = required_string(provider, "transport")
-    auth = provider.get("auth", {})
-    if not isinstance(auth, dict):
-        raise ValueError("provider auth must be a mapping")
+    auth = resolve_auth(provider, runtime)
     entry = {"type": transport}
     if transport == "http":
         entry["url"] = required_string(provider, "url")
@@ -55,6 +79,8 @@ def render_provider(provider: object, runtime: str) -> dict:
         arguments = provider.get("args", [])
         if not isinstance(arguments, list) or not all(isinstance(item, str) for item in arguments):
             raise ValueError("provider args must be a list of strings")
+        if azure_org:
+            arguments = [azure_org if item == "${AZURE_DEVOPS_ORG}" else item for item in arguments]
         if runtime == "github-copilot":
             arguments = [ENV_PLACEHOLDER.sub(r"${env:\1}", item) for item in arguments]
         entry["args"] = arguments
@@ -72,7 +98,7 @@ def render_provider(provider: object, runtime: str) -> dict:
     return entry
 
 
-def render(catalog: dict, runtime: str, names: list) -> str:
+def render(catalog: dict, runtime: str, names: list, azure_org: Optional[str] = None) -> str:
     """Render selected providers in the chosen client's configuration format."""
     providers = catalog.get("providers")
     if not isinstance(providers, dict) or not all(isinstance(key, str) for key in providers):
@@ -80,7 +106,7 @@ def render(catalog: dict, runtime: str, names: list) -> str:
     unknown = [name for name in names if name not in providers]
     if unknown:
         raise ValueError(f"unknown provider(s): {', '.join(unknown)}")
-    entries = {name: render_provider(providers[name], runtime) for name in names}
+    entries = {name: render_provider(providers[name], runtime, azure_org=azure_org) for name in names}
     key = "mcpServers" if runtime == "claude-code" else "servers"
     return json.dumps({key: entries}, indent=2, ensure_ascii=False) + "\n"
 
@@ -105,6 +131,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", required=True, choices=("claude-code", "github-copilot"))
     parser.add_argument("--providers", required=True)
+    parser.add_argument("--azure-org", help="optional Azure DevOps organization slug")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     names = list(dict.fromkeys(name.strip() for name in args.providers.split(",") if name.strip()))
@@ -113,7 +140,8 @@ def main() -> int:
         return 2
     catalog = Path(os.environ.get("ADF_MCP_CATALOG", Path(__file__).resolve().parent.parent / "references" / "mcp-catalog.yaml"))
     try:
-        content = render(load_mapping(catalog), args.runtime, names)
+        azure_org = valid_azure_org(args.azure_org)
+        content = render(load_mapping(catalog), args.runtime, names, azure_org=azure_org)
         if args.output:
             action = write_output(args.output, content)
             print(f"{action} {args.runtime} MCP config at {args.output}")

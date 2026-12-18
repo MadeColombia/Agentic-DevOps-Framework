@@ -39,15 +39,19 @@ class RenderMcpConfigTests(unittest.TestCase):
         )
 
     def test_client_formats_preserve_environment_references(self):
-        """Render all supported formats without embedding token values."""
+        """Render browser-first formats without embedding token values."""
         for runtime in ("claude-code", "github-copilot"):
             with self.subTest(runtime=runtime):
                 result = self.run_renderer(runtime)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 servers = json.loads(result.stdout)["servers" if runtime == "github-copilot" else "mcpServers"]
-                expression = "${env:GITHUB_TOKEN}" if runtime == "github-copilot" else "${GITHUB_TOKEN}"
-                self.assertEqual(servers["github"]["headers"]["Authorization"], f"Bearer {expression}")
+                self.assertNotIn("headers", servers["atlassian"])
+                if runtime == "github-copilot":
+                    self.assertNotIn("headers", servers["github"])
+                else:
+                    self.assertEqual(servers["github"]["headers"]["Authorization"], "Bearer ${GITHUB_TOKEN}")
                 self.assertEqual(servers["azure-devops"]["command"], "npx")
+                self.assertNotIn("env", servers["azure-devops"])
                 expected = "${env:AZURE_DEVOPS_ORG}" if runtime == "github-copilot" else "${AZURE_DEVOPS_ORG}"
                 self.assertIn(expected, servers["azure-devops"]["args"])
 
@@ -70,7 +74,25 @@ class RenderMcpConfigTests(unittest.TestCase):
         """Render a Copilot configuration directly with the managed interpreter."""
         result = self.run_renderer("github-copilot", direct=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("${env:GITHUB_TOKEN}", result.stdout)
+        servers = json.loads(result.stdout)["servers"]
+        self.assertNotIn("headers", servers["github"])
+        self.assertIn("${env:AZURE_DEVOPS_ORG}", servers["azure-devops"]["args"])
+
+    def test_azure_org_argument_replaces_placeholder_and_rejects_invalid_slugs(self):
+        """Bake a safe Azure DevOps org slug into args while rejecting unsafe values."""
+        for runtime in ("claude-code", "github-copilot"):
+            with self.subTest(runtime=runtime):
+                result = self.run_renderer(runtime, "--azure-org", "contoso-org", direct=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                key = "servers" if runtime == "github-copilot" else "mcpServers"
+                ado = json.loads(result.stdout)[key]["azure-devops"]
+                self.assertEqual(ado["args"], ["-y", "@azure-devops/mcp", "contoso-org"])
+                self.assertNotIn("env", ado)
+        for bad in ("bad/org", "bad org", ""):
+            with self.subTest(bad=bad):
+                invalid = self.run_renderer("claude-code", "--azure-org", bad, direct=True)
+                self.assertNotEqual(invalid.returncode, 0)
+                self.assertIn("invalid Azure DevOps organization name", invalid.stderr)
 
     def test_identical_configuration_is_preserved(self):
         """An identical rerun leaves the existing file unchanged."""

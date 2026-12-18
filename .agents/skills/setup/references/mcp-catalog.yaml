@@ -1,6 +1,6 @@
 # Bundled MCP server catalog for supported DevOps providers.
 # Never put real tokens, passwords, or client-specific URLs here.
-# Developers authenticate via browser OAuth or local environment variables.
+# Browser/OAuth sign-in is preferred wherever supported by the runtime and provider.
 
 providers:
   atlassian:
@@ -10,18 +10,22 @@ providers:
     auth:
       type: oauth
       env_vars: []
-      instructions: "Run /mcp in your runtime (or trigger OAuth on first tool call) and sign in via browser."
+      instructions: "Run /mcp in Claude Code (or sign in when prompted in VS Code) to authenticate via browser OAuth."
 
   github:
     display_name: "GitHub"
     transport: http
     url: "https://api.githubcopilot.com/mcp/"
     auth:
-      type: env_bearer
-      env_var: GITHUB_TOKEN
-      env_vars:
-        - GITHUB_TOKEN
-      instructions: "Export GITHUB_TOKEN (fine-grained or classic PAT with repo/pull-request scope) in your local shell profile."
+      type: oauth
+      env_vars: []
+      instructions: "VS Code uses built-in GitHub browser sign-in automatically. In Claude Code, export GITHUB_TOKEN (PAT with repo/pull-request scope) in your local shell profile."
+      runtimes:
+        claude-code:
+          type: env_bearer
+          env_var: GITHUB_TOKEN
+          env_vars:
+            - GITHUB_TOKEN
 
   azure-devops:
     display_name: "Azure DevOps (Repos, Boards, Wiki)"
@@ -32,8 +36,6 @@ providers:
       - "@azure-devops/mcp"
       - "${AZURE_DEVOPS_ORG}"
     auth:
-      type: env
-      env_vars:
-        - AZURE_DEVOPS_ORG
-        - AZURE_DEVOPS_EXT_PAT
-      instructions: "Export AZURE_DEVOPS_ORG and AZURE_DEVOPS_EXT_PAT in your local shell profile (or sign in via `az login`)."
+      type: interactive
+      env_vars: []
+      instructions: "Signs in interactively via browser with your Microsoft account on first tool call (pass --azure-org during setup or export AZURE_DEVOPS_ORG if not set in args)."
