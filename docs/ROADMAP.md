@@ -1,16 +1,15 @@
 # Agentic DevOps Framework: Development Roadmap
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-18.
 
-Status: This repository is the **reusable framework product** (not a live single-project workspace). The 4+1 skills, configuration schemas, scripts, and automated tests are present, with architectural decisions in `docs/decisions/`. Marketplace-first setup is implemented, but its latest interview and hosted distribution still need live validation.
+Status: This repository is the **reusable framework product** (not a live single-project workspace). The 4+1 skills, configuration schemas, scripts, automated tests, and cross-platform CI are complete, with architectural decisions in `docs/decisions/` and hosted marketplace-first setup verified on GitHub.
 
-**Current transition:** Under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md), plugin-based preparation replaces the removed bootstrap installer and framework helpers use managed Python rather than Ruby. Codex support was retired during ADF-1. The setup interview now offers clearer explanations, evidence-based layout and runtime recommendations, multiple documentation sources, and an Azure DevOps shortcut. Searching multiple documentation sources is instruction-driven and has not been verified against live providers.
+**Marketplace transition (completed):** Under [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md), plugin-based preparation replaces the removed bootstrap installer and framework helpers use managed Python rather than Ruby. Codex support was retired during ADF-1. The setup interview offers plain-language explanations, evidence-based layout and runtime recommendations, multiple documentation sources, and an Azure DevOps shortcut.
 
 **Validation snapshot:**
-- The full Windows framework suite passed on the changes later committed as `1e9ae7e`: 6 test scripts passed, 0 failed. Two directory-symlink safety tests were skipped because the account could not create directory symlinks; they remain unverified in a suitable environment.
-- The user reported local-source smoke tests on a Mac using commit `1aae080`: Claude Code 2.1.348 discovered and ran setup, including cancellation and approved preparation; VS Code 1.150.0 discovered and ran setup through the local plugin. These observations do not verify the later setup interview changes.
-- Re-testing the revised interview in Claude Code and Copilot is deferred. Hosted URL and private-repository access remain unverified; the hosted URL test is deferred, not waived. Live provider routing and the M5 pilot also remain pending.
-- Local `main` contains the ADF-1 implementation; no Git remote is configured in this checkout. CI execution and hosted publication have not been verified.
+- Cross-platform GitHub Actions CI (`.github/workflows/ci.yml`) runs on every push and PR across **`ubuntu-latest`**, **`macos-latest`**, and **`windows-latest`**: all 73 Python unit tests (with 0 skipped on Linux/macOS, covering both directory-symlink safety checks, and cross-drive NTFS junction resolution on Windows) and all 6 shell/contract test scripts (`shellcheck` included) pass.
+- Hosted GitHub URL smoke tests passed on macOS on `2026-12-18` ([marketplace-smoke-tests.md](marketplace-smoke-tests.md)): `claude plugin validate .` passed with 0 warnings; **Claude Code 2.1.348** installed `agentic-devops@agentic-devops-framework` from `https://github.com/MadeColombia/Agentic-DevOps-Framework.git` and verified the revised setup interview (cancellation left `/tmp/adf smoke test` untouched; approval materialized `.agents/skills`, `.claude/skills`, `.github/copilot-instructions.md`, and `.adf/venv`, reporting `workspace prepared` without premature readiness claims; unreachable URLs reported a clear blocker). **VS Code 1.150.0 (GitHub Copilot)** opened the prepared workspace and discovered `.github/copilot-instructions.md`, `AGENTS.md`, and all 5 skills.
+- Private-repository org/access policies, live external provider routing (including multi-source documentation lookup), and real-project adoption remain scheduled for the **M5 Beta Pilot**.
 
 Sources used: `UserFlow-Setup Build.png`, `UserFlow-Skill-based.png`, `docs/decisions/`, and the current scaffold. Tool behavior (Claude Code, GitHub Copilot, Codex, MCP servers) changes often — verify current specs when implementing adapters and MCP catalog entries.
 
@@ -31,7 +30,7 @@ Recorded in `docs/decisions/`:
 **Goal:** Core architectural decisions are written down, the repo structure matches the 4+1 skill model, and Git ignore rules protect local context.
 
 **Deliverables**
-1. Git repository initialized with `.gitignore` covering `context/` and local worktree/settings files. Hosted publishing is pending.
+1. Git repository initialized and published to GitHub with `.gitignore` covering `context/`, `.adf/`, and local worktree/settings files, plus cross-platform GitHub Actions CI.
 2. `.agents/skills/` restructured into `setup`, `understand-and-plan`, `develop-and-validate`, `deliver`, and `orchestration` (with `templates/`, `references/`, `scripts/` subfolders). Plugin preparation creates Claude copies without symlinks.
 3. Top-level `scripts/`, `tests/`, and `docs/decisions/` directories created.
 4. ADRs recorded in `docs/decisions/` (`0001`–`0004`) and `docs/ROADMAP.md` aligned with them.
@@ -193,7 +192,7 @@ M5  Beta Pilot on first real project & hardening
 
 | Decision | Status | Reference |
 |---|---|---|
-| Distribution model & Layouts A/B/C/custom | Marketplace transition in progress | [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md) |
+| Distribution model & Layouts A/B/C/custom | Decided & verified (hosted GitHub URL) | [ADR-0005](decisions/0005-marketplace-first-workspace-setup.md) |
 | 4 main skills + optional orchestration & Deliver order | Decided | [ADR-0002](decisions/0002-four-phase-skill-architecture.md) |
 | Per-user multi-runtime (Claude / Copilot), MCP catalog & layered gates | Decided; Codex retired | [ADR-0003](decisions/0003-multi-runtime-and-layered-enforcement.md) |
 | Automated framework self-tests now, Beta Pilot on first project | Decided | [ADR-0004](decisions/0004-verification-and-beta-pilot-strategy.md) |
@@ -207,6 +206,6 @@ M5  Beta Pilot on first real project & hardening
 - [x] M0: ADRs recorded, 4+1 skill structure in place, roadmap aligned, `context/` gitignored
 - [x] M1: `config/*.yaml` schemas & skill templates finalized, schema validation test passes
 - [x] M2: Portable gate/evidence scripts & Git hooks (+ optional Claude adapter) verified by automated tests
-- [x] M3: Earlier bootstrap milestone completed; plugin-based preparation now replaces the installer and has local layout coverage
-- [ ] M4: Skills, orchestration, and local contract checks are present; CI execution remains unverified
+- [x] M3: Earlier bootstrap milestone completed; plugin-based preparation replaces the installer and is verified via hosted GitHub marketplace + cross-platform layout tests
+- [x] M4: Skills, orchestration, `repos.sh`, and contract checks complete and passing in GitHub Actions CI (Ubuntu, macOS, Windows); optional `WAYU.drawio` diagram export refresh remains
 - [ ] M5: Beta Pilot completed on first real project across runtimes; framework hardened

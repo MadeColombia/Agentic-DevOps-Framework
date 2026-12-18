@@ -21,5 +21,5 @@ No plugin installation path is verified. After a workspace is prepared by anothe
 
 | Client | Version | Source (URL or local path) | Discovered | Preview and cancel behaved | Prepared files present | Blocker handling | Date | Tester |
 |---|---|---|---|---|---|---|---|---|
-| Claude Code | | | | | | | | |
-| GitHub Copilot | | | | | | | | |
+| Claude Code | 2.1.348 | `https://github.com/MadeColombia/Agentic-DevOps-Framework.git` | PASS (5 skills, 0 hooks/MCPs on install) | PASS (revised interview, preview shown, cancel left folder untouched) | PASS (`.agents/skills`, `.claude/skills`, `.github/copilot-instructions.md`, `.adf/venv`; reported `workspace prepared`) | PASS (unreachable Git URL rejected cleanly with no silent fallback) | 2026-12-18 | Ethan |
+| GitHub Copilot | VS Code 1.150.0 | Prepared workspace (`/tmp/adf smoke test`, prepared via hosted GitHub plugin in Claude Code) | PASS (`.github/copilot-instructions.md`, `AGENTS.md`, and all 5 skills discovered) | N/A (prepared by Claude Code) | PASS | N/A (prepared-workspace path) | 2026-12-18 | Ethan |

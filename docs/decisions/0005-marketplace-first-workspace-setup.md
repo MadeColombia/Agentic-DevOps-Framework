@@ -1,7 +1,7 @@
 # 0005: Marketplace-First Workspace Setup
 
 - **Date**: 2026-12-14
-- **Status**: Accepted; implementation in progress
+- **Status**: Accepted (verified 2026-12-18)
 - **Supersedes**: The bootstrap distribution and linking approach in [ADR-0001](0001-reusable-framework-and-bootstrap-install.md), including `scripts/install.sh`.
 
 ## Context
@@ -18,4 +18,4 @@ Use an isolated, managed Python environment with a pinned, integrity-checked PyY
 
 - Plugin cache removal or upgrades must not independently alter prepared workspaces; refreshes require review.
 - Live client discovery and provider checks remain necessary in addition to automated tests.
-- The legacy installer has been removed. Workspaces it created are reported as conflicts by setup rather than migrated silently; live client validation remains required.
+- The legacy installer has been removed. Workspaces it created are reported as conflicts by setup rather than migrated silently. Hosted public-repository installation and the setup preparation flow are verified in Claude Code 2.1.348 and prepared-workspace discovery in VS Code 1.150.0 ([marketplace-smoke-tests.md](../marketplace-smoke-tests.md)), with cross-platform CI running on Ubuntu, macOS, and Windows; private-repository policies and live external provider checks remain part of the M5 Beta Pilot.
