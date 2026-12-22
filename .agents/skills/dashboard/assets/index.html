@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agentic DevOps Dashboard</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-main">
+      <div class="brand-row">
+        <h1>Agentic DevOps</h1>
+        <span class="pill pill-neutral">Read-only</span>
+        <span id="live-pill" class="pill pill-live" aria-live="polite">Live · 5s</span>
+      </div>
+      <div class="watch-row" aria-label="Watched workspace path">
+        <span class="watch-label">Watching workspace</span>
+        <code id="workspace-path" class="watch-path">Loading…</code>
+        <button id="copy-path" class="btn btn-sm" type="button">Copy path</button>
+      </div>
+    </div>
+    <div class="topbar-controls">
+      <span id="updated" class="muted-sm" aria-live="polite"></span>
+      <button id="pause" class="btn" type="button" aria-pressed="false">Pause</button>
+      <button id="refresh" class="btn btn-primary" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" role="alert" hidden></div>
+  <main id="app" class="container"></main>
+  <script src="/app.js" defer></script>
+</body>
+</html>

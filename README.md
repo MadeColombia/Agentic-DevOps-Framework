@@ -2,7 +2,7 @@
 
 A reusable, runtime-agnostic DevOps workflow framework for **Claude Code** and **GitHub Copilot**.
 
-It guides engineering work from issue ticket to reviewed pull request through four phase skills — **`setup`**, **`understand-and-plan`**, **`develop-and-validate`**, and **`deliver`** — plus an optional **`orchestration`** coordinator, with deterministic safety gates enforced across runtimes.
+It guides engineering work from issue ticket to reviewed pull request through four phase skills — **`setup`**, **`understand-and-plan`**, **`develop-and-validate`**, and **`deliver`** — plus an optional **`orchestration`** coordinator and a read-only local **`dashboard`**, with deterministic safety gates enforced across runtimes.
 
 ### Key Guarantees
 - **Mixed-runtime teams**: Developers on the same project can independently use **Claude Code**, **GitHub Copilot (VS Code)**, or both over the same shared `AGENTS.md`, `.agents/skills/`, and `config/*.yaml` contracts.
@@ -234,6 +234,36 @@ Example working on ticket **`US-201`**:
 
 ---
 
+## Live Status Dashboard (`dashboard` Skill)
+
+At any point during development, you can inspect the live state of all tasks, approvals, evidence, repositories, and workspace setup without modifying any files:
+
+- **From Claude Code or Copilot Chat**:
+  ```text
+  Open the dashboard
+  ```
+  *(Or ask `"Show me the dashboard summary in chat"` for a plain-text report.)*
+- **Directly from your terminal** (using the workspace's `.adf/venv` Python):
+  ```bash
+  # Launch the local web dashboard on http://127.0.0.1:8765/ (auto-refreshes every 5s)
+  .adf/venv/bin/python .agents/skills/dashboard/scripts/serve.py --workspace . --open
+
+  # Or print a one-shot text / JSON summary and exit
+  .adf/venv/bin/python .agents/skills/dashboard/scripts/serve.py --workspace . --cli
+  ```
+  *(On Windows, run `.adf\venv\Scripts\python.exe` instead of `.adf/venv/bin/python`. Pass `--port 0` if port `8765` is already in use.)*
+
+### What the Dashboard Shows
+- **Overview & *Needs your attention* queue**: Tasks waiting on **Approval Gate 1**, **Approval Gate 2**, manual user testing, a reached fix-loop retry limit, or **`ON HOLD`** clarification questions.
+- **Per-task pipeline & *Left to do***: Visual progress across `Plan` → `Gate 1` → `Develop` → `Gate 2` → `Delivered`, remaining steps, ticket & PR links, commit SHA, and worktree path.
+- **Evidence, acceptance criteria & fix-loop budget**: Required/optional evidence items from `config/evidence.yaml`, acceptance-criteria check counts, and `fix_attempts / max_attempts`.
+- **Approval & Audit Log + Timeline**: Chronological event trail with elapsed time between milestones.
+- **Repositories, Setup, MCPs & Hooks**: Live read-only Git branch/dirty/worktree status for registered repos, `.adf/setup-state.json` readiness, configured MCP server names (never values), hook shim verification, and staleness (`>= 3` days idle) or state-inconsistency flags.
+
+> **Read-only & local-only**: The dashboard server binds strictly to `127.0.0.1`, accepts only `GET` requests (`405` on every other method), validates `Host` headers against DNS rebinding, makes zero external network calls, and redacts any credential-like strings before rendering.
+
+---
+
 ## Repository Structure
 
 ```text
@@ -250,7 +280,8 @@ Example working on ticket **`US-201`**:
 │       ├── understand-and-plan/     # Phase 2: context, readiness/ON HOLD, spec, Gate 1
 │       ├── develop-and-validate/    # Phase 3: branch/worktree, code, fix loop, evidence check
 │       ├── deliver/                 # Phase 4: 9-point doc review, Gate 2, PR, tracker, feedback
-│       └── orchestration/           # Optional end-to-end & multi-repo coordinator (repos.sh)
+│       ├── orchestration/           # Optional end-to-end & multi-repo coordinator (repos.sh)
+│       └── dashboard/               # Read-only local web & CLI status dashboard (serve.py)
 ├── .claude/settings.json            # Default Claude Code deny/ask safety rules
 ├── config/                          # Generic config schemas (repos, providers, execution, evidence)
 ├── scripts/                         # gate-check.sh, Python gate/YAML helpers, hooks/adf_hooks.py

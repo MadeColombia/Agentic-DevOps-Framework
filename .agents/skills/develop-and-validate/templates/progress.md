@@ -11,6 +11,8 @@ approval_gate_1: PENDING # PENDING | APPROVED
 approval_gate_2: PENDING # PENDING | APPROVED
 gate_2_approved_by: ""
 gate_2_approved_at: ""
+pr_url: ""            # set by deliver after the PR is opened
+head_commit_sha: ""   # set by deliver after the branch is pushed
 evidence:
   tests_passed: false
   lint_passed: false

@@ -23,7 +23,14 @@ class VerifySetupTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.workspace = Path(self.temp.name)
         (self.workspace / "AGENTS.md").write_text("instructions\n", encoding="utf-8")
-        for skill in ("setup", "understand-and-plan", "develop-and-validate", "deliver", "orchestration"):
+        for skill in (
+            "setup",
+            "understand-and-plan",
+            "develop-and-validate",
+            "deliver",
+            "orchestration",
+            "dashboard",
+        ):
             path = self.workspace / ".agents" / "skills" / skill / "SKILL.md"
             path.parent.mkdir(parents=True)
             path.write_text("---\nname: test\n---\n", encoding="utf-8")
@@ -70,7 +77,13 @@ class VerifySetupTests(unittest.TestCase):
         shutil.copytree(self.workspace / "config", workspace / "config")
         skills = workspace / ".agents" / "skills"
         skills.mkdir(parents=True)
-        for skill in ("understand-and-plan", "develop-and-validate", "deliver", "orchestration"):
+        for skill in (
+            "understand-and-plan",
+            "develop-and-validate",
+            "deliver",
+            "orchestration",
+            "dashboard",
+        ):
             path = skills / skill / "SKILL.md"
             path.parent.mkdir()
             path.write_text("---\nname: test\n---\n", encoding="utf-8")

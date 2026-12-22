@@ -101,7 +101,8 @@ class SchemaAndTemplateTests(unittest.TestCase):
         progress = load_mapping(base / "develop-and-validate" / "templates" / "progress.md", frontmatter=True)
         self.assertTrue({
             "task_id", "repo", "branch", "worktree_path", "current_phase", "fix_attempts",
-            "user_testing_required", "user_testing_status", "approval_gate_1", "approval_gate_2", "evidence",
+            "user_testing_required", "user_testing_status", "approval_gate_1", "approval_gate_2",
+            "pr_url", "head_commit_sha", "evidence",
         } <= progress.keys())
         self.assertEqual(progress["approval_gate_1"], "PENDING")
         self.assertEqual(progress["approval_gate_2"], "PENDING")
@@ -114,7 +115,14 @@ class SchemaAndTemplateTests(unittest.TestCase):
 
     def test_skill_frontmatter(self):
         """Require named skills with nonempty descriptions."""
-        for skill in ("setup", "understand-and-plan", "develop-and-validate", "deliver", "orchestration"):
+        for skill in (
+            "setup",
+            "understand-and-plan",
+            "develop-and-validate",
+            "deliver",
+            "orchestration",
+            "dashboard",
+        ):
             with self.subTest(skill=skill):
                 path = ROOT / ".agents" / "skills" / skill / "SKILL.md"
                 frontmatter = load_mapping(path, frontmatter=True)

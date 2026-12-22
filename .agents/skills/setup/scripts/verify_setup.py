@@ -13,7 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 from yaml_config import load_mapping
 
 
-SKILLS = ("setup", "understand-and-plan", "develop-and-validate", "deliver", "orchestration")
+SKILLS = (
+    "setup",
+    "understand-and-plan",
+    "develop-and-validate",
+    "deliver",
+    "orchestration",
+    "dashboard",
+)
 SECRET_PATTERNS = tuple(
     re.compile(pattern)
     for pattern in (

@@ -41,7 +41,14 @@ class PluginDistributionTests(unittest.TestCase):
         self.assertTrue(skill.is_file())
         self.assertTrue(skill.resolve(strict=True).is_relative_to(claude_root))
         self.assertIn("name: setup", skill.read_text(encoding="utf-8"))
-        for name in ("setup", "understand-and-plan", "develop-and-validate", "deliver", "orchestration"):
+        for name in (
+            "setup",
+            "understand-and-plan",
+            "develop-and-validate",
+            "deliver",
+            "orchestration",
+            "dashboard",
+        ):
             with self.subTest(skill=name):
                 entry = claude_root / "skills" / name / "SKILL.md"
                 self.assertTrue(entry.is_file())

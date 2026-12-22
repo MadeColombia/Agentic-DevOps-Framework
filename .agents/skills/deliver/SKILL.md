@@ -61,7 +61,7 @@ Consult `references/doc-impact-checklist.md`:
 Using `references/provider-delivery.md` for `git.type` (`github` or `azure-devops`):
 1. Run `scripts/gate-check.sh branch --branch <branch-name>` and push the task branch to `origin`.
 2. Open the Pull Request (honoring `git.pr_draft_default` in `config/providers.yaml`).
-3. Record the PR URL and head commit SHA in `progress.md`.
+3. Record the PR URL and head commit SHA in `progress.md` (frontmatter keys `pr_url` and `head_commit_sha`, which the read-only dashboard displays).
 
 ### Step 5 — Update Issue Tracker (`TASK DELIVERED AND READY FOR REVIEW`)
 

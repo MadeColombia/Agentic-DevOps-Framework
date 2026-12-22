@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Contract tests for all 5 skills, internal references/templates/scripts links,
+# Contract tests for all 6 skills, internal references/templates/scripts links,
 # shell syntax checks across the entire repo, and orchestration/repos.sh commands.
 set -euo pipefail
 
@@ -24,7 +24,7 @@ assert_pass() {
   fi
 }
 
-echo "1. Verifying all 5 SKILL.md files are complete (no TODO stubs) and reference real files"
+echo "1. Verifying all 6 SKILL.md files are complete (no TODO stubs) and reference real files"
 bash "$RUN_PYTHON" -c '
 import re
 import sys
@@ -38,7 +38,7 @@ def check(condition, message):
     if not condition:
         errors.append(message)
 
-skills = ("setup", "understand-and-plan", "develop-and-validate", "deliver", "orchestration")
+skills = ("setup", "understand-and-plan", "develop-and-validate", "deliver", "orchestration", "dashboard")
 for skill in skills:
     directory = Path(".agents") / "skills" / skill
     path = directory / "SKILL.md"
@@ -55,6 +55,9 @@ for reference in (
     ".agents/skills/understand-and-plan/references/provider-operations.md",
     ".agents/skills/deliver/references/doc-impact-checklist.md",
     ".agents/skills/deliver/references/provider-delivery.md",
+    ".agents/skills/dashboard/assets/index.html",
+    ".agents/skills/dashboard/assets/app.css",
+    ".agents/skills/dashboard/assets/app.js",
 ):
     path = Path(reference)
     check(path.is_file() and bool(path.read_text(encoding="utf-8").strip()), f"{path} exists and is non-empty")

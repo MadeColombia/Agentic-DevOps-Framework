@@ -457,7 +457,14 @@ def verify_prepared(workspace: Path, plan: dict) -> None:
             if is_link(hook) or not hook.is_file() or digest(hook.read_bytes()) != entry["after"]:
                 raise ValueError(f"installed hook failed verification: {hook}")
     required = [Path("AGENTS.md")]
-    for skill in ("setup", "understand-and-plan", "develop-and-validate", "deliver", "orchestration"):
+    for skill in (
+        "setup",
+        "understand-and-plan",
+        "develop-and-validate",
+        "deliver",
+        "orchestration",
+        "dashboard",
+    ):
         required.append(Path(".agents") / "skills" / skill / "SKILL.md")
         if "claude-code" in plan["runtimes"]:
             required.append(Path(".claude") / "skills" / skill / "SKILL.md")
