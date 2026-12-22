@@ -116,25 +116,29 @@ When `setup` starts, it walks through an interactive, one-question-at-a-time pre
 
 ---
 
-### Step 3 — Team & Developer Configuration Interview
+### Step 3 — Tools, Single MCP Sign-In & Auto-Discovered Project Setup (`Q7` – `Q16`)
 
-Immediately after preparation (or whenever you run `setup` in an existing workspace), the interview configures your project and local MCP servers:
+Setup asks **one question at a time in strict `Q1` → `Q16` order** and saves progress after every step. You pick each tool individually, setup automatically deduplicates them into **only the exact MCP(s) needed** (e.g. choosing *Jira + Confluence* requires only **`atlassian`**; *Azure Boards + Azure Repos + Azure Wiki* requires only **`azure-devops`**), and **MCP browser sign-in happens first** so you don't have to look up org names, project keys, or workflow statuses by hand:
 
-1. **External Providers (`config/providers.yaml`)** *(skipped if already configured)*:
-   - **Issue tracker** *(pick one)*: `Jira`, `Azure Boards`, or `GitHub Issues` (plus your team's exact status names for *blocked*, *in progress*, and *ready for review*).
-   - **Documentation sources** *(pick one, multiple, or `none`)*: `Confluence`, `repo-docs` (in-repo Markdown), and/or `Azure Wiki`.
-     - *Azure DevOps shortcut*: If you select Azure Boards, setup offers to preselect Azure Repos and Azure Wiki together while letting you adjust either choice.
-   - **Git host**: `GitHub` or `Azure DevOps` (plus org/project and whether PRs open as drafts by default).
-   - *External access policy*: Setup never contacts an external service until you confirm it is permitted by your organization.
-2. **Repositories (`config/repos.yaml`)**:
-   - Auto-detects `default_branch`, PR templates, and `install` / `lint` / `test` / `build` commands for each repository you choose to register, showing the YAML snippet for confirmation before saving.
-3. **Policies & Evidence (`config/execution.yaml`, `config/evidence.yaml`)**:
-   - Confirms Approval Gates 1 & 2, `deploy.automatic: false`, default-branch protection, `fix_loop.max_attempts` (default `3`), and required vs. optional validation evidence.
-4. **MCP Configuration Generation**:
-   - Previews and writes secret-free MCP configs (`.mcp.json` for Claude Code, `.vscode/mcp.json` for VS Code / Copilot) tailored strictly to your selected providers.
+1. **Choose Your Tools & Confirm Org Permission (`Q7` – `Q10`)**:
+   - **`Q7` Issue tracker**: Pick `Jira`, `Azure Boards`, or `GitHub Issues`. *(If you pick `Azure Boards`, setup asks whether you also want the full Azure DevOps stack — Azure Repos + Azure Wiki — while still letting you keep adding extra docs sources like `Repository docs` or `Confluence` in `Q9`.)*
+   - **`Q8` Git host & PR default**: Pick `GitHub` or `Azure DevOps` and whether PRs open as drafts by default *(never asks for org/owner names or branch patterns)*.
+   - **`Q9` Documentation source(s)**: Pick `Confluence`, `Repository docs` (`repo-docs`), `Azure Wiki`, or `None` *(multiple allowed)*. If you include `Repository docs` (`Q9a`), setup shows any detected docs folder (like `docs/`) with an option to change it via the native OS folder picker, or opens the folder picker directly if none is detected.
+   - **`Q10` Organization permission**: Confirms your company/client policy allows connecting to the selected external services (or lets you specify restrictions / offline mode).
+2. **Register Repositories (`Q11` — `config/repos.yaml`)**:
+   - Pick repositories via detected candidates or the **native OS folder picker**.
+   - Auto-detects `default_branch`, Git remote org/owner, PR template, and `install` / `lint` / `test` / `build` commands, and automatically sets the [Conventional Branch](https://conventionalbranch.org/) standard (`feature/{task_id}`, `bugfix/{task_id}`, `hotfix/{task_id}`, `release/{task_id}`, `chore/{task_id}`, defaulting to `feature/{task_id}`).
+3. **Connect & Sign In Once Per Needed MCP (`Q12`)**:
+   - Previews and writes secret-free `.mcp.json` (Claude Code) and/or `.vscode/mcp.json` (VS Code / Copilot) containing **only** the deduplicated MCP(s) for your chosen tools, guides you through signing in right here (see [MCP Sign-In Guide](#mcp-sign-in-guide)), and verifies each connection before moving on.
+   - **If an MCP fails to connect**: Setup lets you either **(1) Try again** right away, or **(2) Continue setup anyway** (recording that MCP as pending and warning that it will not work until you re-run `setup` later to finish connecting it).
+4. **Pick Your Project (`Q13`) & Documentation Space (`Q14`) From Connected MCPs (`config/providers.yaml`)**:
+   - **`Q13` Select Issue Tracker Project**: Lists your accessible projects straight from the signed-in MCP so you pick in one click, and automatically pulls that project's **live workflow statuses** (`on_hold`, `in_progress`, `ready_for_review`) and **Git org/owner**.
+   - **`Q14` Select Confluence Space / Azure Wiki** *(skipped automatically if you only chose `repo-docs` or `None`)*: Lists accessible spaces/wikis from the already-signed-in MCP as its own separate question. *(If an MCP was deferred or offline, setup falls back to [How to Find Your Project & Space Keys](#how-to-find-your-project--space-keys)).*
+5. **Confirm Policies, Evidence & Final Readiness (`Q15` – `Q16`)**:
+   - Confirms `config/execution.yaml` (`Q15`) and `config/evidence.yaml` (`Q16`) defaults, runs `verify_setup.py` (`LOCAL SETUP CHECK PASS`), and reports **`framework ready`** once all needed MCPs and requested hooks are verified.
 
 <details>
-<summary><strong>Example: Configuring multiple documentation sources in <code>config/providers.yaml</code></strong></summary>
+<summary><strong>Example: Multiple documentation sources in <code>config/providers.yaml</code></strong></summary>
 
 ```yaml
 docs:
@@ -152,24 +156,59 @@ For a single legacy source, keep `type` and `space_key` populated with `sources`
 
 ---
 
-### Step 4 — Authenticate MCPs & Verify Readiness
+## Available MCP Servers & Sign-In Reference
 
-1. **Authenticate your selected providers** locally (see the [Available MCP Servers](#available-mcp-servers) table below).
-2. **Local verification**: Setup runs `verify_setup.py` until it outputs **`LOCAL SETUP CHECK PASS`** (validating files, schemas, ignore rules, and registered repo paths).
-3. **Live readiness confirmation**: Once your MCP servers respond in your client (for example via `/mcp` in Claude Code) and any requested Git hooks are confirmed active, setup reports **`framework ready`**.
+> **Security rule — Never share credentials with the AI**: The framework and setup skill **never** ask you to type or paste a password, Personal Access Token (PAT), or API key into chat, and **never** write secrets into any file. Always sign in through your browser or set environment variables in your own local OS terminal outside chat.
 
----
-
-## Available MCP Servers
-
-The framework ships a secret-free MCP catalog ([`.agents/skills/setup/references/mcp-catalog.yaml`](.agents/skills/setup/references/mcp-catalog.yaml)). Setup automatically maps your chosen issue tracker, documentation sources, and Git host to the required MCP server(s):
+The framework ships a secret-free MCP catalog ([`.agents/skills/setup/references/mcp-catalog.yaml`](.agents/skills/setup/references/mcp-catalog.yaml)):
 
 | Catalog Entry | Used For | Transport & Endpoint / Command | How You Authenticate Locally (Browser-First) |
 |---|---|---|---|
 | **`atlassian`** | **Jira** (issues) & **Confluence** (docs) | **HTTP** — `https://mcp.atlassian.com/v2/mcp` | **Browser OAuth** *(both runtimes)*: Run `/mcp` in Claude Code or sign in when prompted in VS Code. Zero tokens or env vars needed. |
-| **`github`** | **GitHub** (repos, PRs) & **GitHub Issues** | **HTTP** — `https://api.githubcopilot.com/mcp/` | **VS Code / Copilot**: **Built-in Browser OAuth** (automatic — no token needed).<br>**Claude Code**: Export `GITHUB_TOKEN` (PAT with repo / PR scope) in `~/.zshrc` or `~/.bashrc` *(GitHub's remote endpoint blocks third-party OAuth registration outside VS Code)*. |
-| **`azure-devops`** | **Azure Boards**, **Azure Repos**, & **Azure Wiki** | **stdio** — `npx -y @azure-devops/mcp <org>` | **Interactive Browser Sign-In** *(both runtimes)*: Opens a Microsoft account login window in your browser on first tool call — **no PAT required** (`az login` via `--authentication azcli` is also supported). Setup plugs in your Azure DevOps org via `--azure-org` (or uses `${AZURE_DEVOPS_ORG}` if omitted). |
+| **`github`** | **GitHub** (repos, PRs) & **GitHub Issues** | **HTTP** — `https://api.githubcopilot.com/mcp/` | **VS Code / Copilot**: **Built-in Browser OAuth** (automatic — no token needed).<br>**Claude Code**: Set `GITHUB_TOKEN` in your local OS environment outside chat *(GitHub's remote endpoint blocks third-party OAuth registration outside VS Code)*. |
+| **`azure-devops`** | **Azure Boards**, **Azure Repos**, & **Azure Wiki** | **stdio** — `npx -y @azure-devops/mcp <org>` | **Interactive Browser Sign-In** *(both runtimes)*: Opens a Microsoft account login window in your browser on first connection — **no PAT required** (`az login` is also supported). |
 | *(No MCP needed)* | **`repo-docs`** (local repository Markdown docs) | Local filesystem | Reads Markdown files directly inside the repository — no external MCP server is added. |
+
+### MCP Sign-In Guide
+
+#### 1. Atlassian (Jira & Confluence) — Browser OAuth
+- **In Claude Code**: Type `/mcp` in Claude Code → select **`atlassian`** → choose **Authenticate** → complete sign-in in the browser tab that opens.
+- **In VS Code (GitHub Copilot)**: Click **Allow / Sign In** when VS Code prompts for `atlassian` (or press `Cmd/Ctrl + Shift + P` → **`MCP: List Servers`** → select **`atlassian`** → **Start / Authenticate**) and finish signing in via your browser.
+
+#### 2. GitHub (Repositories, Pull Requests & GitHub Issues)
+- **In VS Code (GitHub Copilot)** — **Browser / Built-In Account (No Token)**:
+  - Click **Allow** when VS Code asks to authenticate `https://api.githubcopilot.com/mcp/` with your GitHub account.
+- **In Claude Code** — **Local `GITHUB_TOKEN` Environment Variable (Set Outside Chat)**:
+  1. Open GitHub in your browser → **Settings → Developer settings → Personal access tokens → Fine-grained tokens** (or *Tokens (classic)*) and create a token scoped to the target repositories with **Contents**, **Pull requests**, and **Issues** permissions.
+  2. Save it in **your own local OS terminal** (never paste the token into Claude chat):
+     - **macOS / Linux (`zsh` / `bash`)**:
+       ```bash
+       # Add to ~/.zshrc (or ~/.bashrc), then reload your terminal before launching claude:
+       export GITHUB_TOKEN="your_token_here"
+       ```
+     - **Windows (PowerShell)**:
+       ```powershell
+       # Run in your own PowerShell window, then reopen your terminal / Claude Code:
+       [Environment]::SetEnvironmentVariable("GITHUB_TOKEN", "your_token_here", "User")
+       ```
+  3. Reopen Claude Code (or run `/mcp` to verify **`github`** shows connected).
+
+#### 3. Azure DevOps (Boards, Repos & Wiki) — Interactive Browser Sign-In
+- **In Claude Code & VS Code**: Ensure Node.js (`npx`) is installed. When the `azure-devops` MCP server starts, it automatically opens a **Microsoft account sign-in window** in your browser — sign in with your work account (no PAT needed).
+- *Optional Azure CLI alternative*: If you prefer reusing `az login`, run `az login` in your own terminal and add `"--authentication", "azcli"` to the `azure-devops` `args` array in `.mcp.json` / `.vscode/mcp.json`.
+
+---
+
+### How to Find Your Project & Space Keys
+
+When MCPs connect in `Q12`, setup fetches your projects and documentation spaces automatically so you just pick from a list. You only need this lookup table if you configure offline or skip an MCP during setup:
+
+| System | What Setup Needs | Where to Find It in Your Browser | Example |
+|---|---|---|---|
+| **Jira** | **Project Key** | Open any ticket on your board and take the uppercase prefix before `-` (or check the URL `https://<site>.atlassian.net/jira/software/projects/<KEY>/...`). | Ticket `ADF-42` → **`ADF`** |
+| **Confluence** | **Space Key** | Open your space in Confluence and check the URL `https://<site>.atlassian.net/wiki/spaces/<SPACE_KEY>/...` (or **Space settings → Space details → Key**). | `.../wiki/spaces/ENG/overview` → **`ENG`** |
+| **Azure DevOps** | **Organization** & **Project** | Check your Azure DevOps URL `https://dev.azure.com/<ORG>/<PROJECT>` (or `https://<ORG>.visualstudio.com/<PROJECT>`). | `dev.azure.com/contoso/WebPortal` → Org **`contoso`**, Project **`WebPortal`** |
+| **GitHub Issues** | **Repository** (`owner/repo`) | Check the repository URL `https://github.com/<OWNER>/<REPO>`. | `github.com/acme/payments-api` → **`acme/payments-api`** |
 
 ---
 
@@ -237,7 +276,7 @@ If you modify shared workspace source files (`AGENTS.md`, `CLAUDE.md`, `.claude/
 ```bash
 python3 scripts/build-plugin-payload.py --write
 ```
-*(Running `python3 scripts/build-plugin-payload.py` without `--write` verifies that `.agents/payload/` has no drift.)*
+*(Running `python3 scripts/build-plugin-payload.py` without `--write` verifies that `.agents/payload/` has no drift. Also bump `"version"` together in `.claude-plugin/marketplace.json`, `.agents/plugin.json`, and `.agents/.claude-plugin/plugin.json` whenever publishing plugin updates so installed clients detect the new release.)*
 
 ## Documentation
 - Development Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)

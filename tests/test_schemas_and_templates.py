@@ -165,6 +165,35 @@ class SchemaAndTemplateTests(unittest.TestCase):
             with self.subTest(runtime=runtime):
                 self.assertIn(f"--runtime {runtime} --providers <list> --output", text)
 
+    def test_setup_skill_enforces_strict_q1_to_q15_order_and_zero_credential_rules(self):
+        """Verify Q1..Q16 appear in strict ascending order alongside single-MCP-signin and README guides."""
+        skill_text = (ROOT / ".agents" / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8")
+        positions = []
+        for number in range(1, 17):
+            heading = f"### `Q{number}` —"
+            pos = skill_text.find(heading)
+            self.assertNotEqual(pos, -1, f"missing {heading} in setup/SKILL.md")
+            positions.append(pos)
+        self.assertEqual(positions, sorted(positions), "Q1..Q16 headings are out of order")
+
+        for rule in (
+            "Zero credentials in chat or files",
+            "Sign into and verify **all** selected MCP servers together in `Q12`",
+            "do **not** offer bundled stack presets upfront",
+            "add extra documentation sources",
+            "do **not** bundle documentation space selection into `Q13`",
+            "pending_mcps",
+            "https://conventionalbranch.org/",
+            "do not ask about branch names or `branch_pattern`",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, skill_text)
+
+        readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
+        for section in ("### MCP Sign-In Guide", "### How to Find Your Project & Space Keys", "Never share credentials with the AI"):
+            with self.subTest(section=section):
+                self.assertIn(section, readme_text)
+
     def test_multiple_documentation_sources_are_used_and_failures_reported(self):
         """Require planning to cover every selected source without hiding failures."""
         base = ROOT / ".agents" / "skills" / "understand-and-plan"

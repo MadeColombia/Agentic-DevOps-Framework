@@ -10,12 +10,32 @@ from pathlib import Path
 import yaml
 
 
+DEFAULT_BRANCH_PATTERN = "feature/{task_id}"
+
 PR_TEMPLATES = (
     ".github/pull_request_template.md",
     ".github/PULL_REQUEST_TEMPLATE.md",
     "docs/pull_request_template.md",
     ".azuredevops/pull_request_template.md",
     "pull_request_template.md",
+)
+
+DOCS_CANDIDATES = (
+    "docs",
+    "documentation",
+)
+
+GITHUB_REMOTE = re.compile(
+    r"(?:https?://(?:[^/@]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)"
+    r"(?P<org>[A-Za-z0-9_.-]+)/(?P<repo>[A-Za-z0-9_.-]+?)(?:\.git)?/?$"
+)
+ADO_DEV_REMOTE = re.compile(
+    r"(?:https?://(?:[^/@]+@)?dev\.azure\.com/|git@ssh\.dev\.azure\.com:v3/)"
+    r"(?P<org>[A-Za-z0-9_.-]+)/(?P<project>[A-Za-z0-9_.%20-]+)/(?:_git/)?(?P<repo>[A-Za-z0-9_.%20-]+?)(?:\.git)?/?$"
+)
+ADO_VSTS_REMOTE = re.compile(
+    r"https?://(?:[^/@]+@)?(?P<org>[A-Za-z0-9_.-]+)\.visualstudio\.com/"
+    r"(?:DefaultCollection/)?(?P<project>[A-Za-z0-9_.%20-]+)/_git/(?P<repo>[A-Za-z0-9_.%20-]+?)(?:\.git)?/?$"
 )
 
 
@@ -48,6 +68,35 @@ def default_branch(repo: Path) -> str:
     if current.returncode == 1:
         return "main"
     raise ValueError(f"cannot determine current branch: {current.stderr.strip()}")
+
+
+def parse_remote_url(raw_url: str) -> dict:
+    """Extract secret-free host, org/owner, and project metadata from a Git remote URL."""
+    url = (raw_url or "").strip()
+    match = GITHUB_REMOTE.match(url)
+    if match:
+        return {
+            "host": "github",
+            "org": match.group("org"),
+            "project": match.group("repo"),
+        }
+    for pattern in (ADO_DEV_REMOTE, ADO_VSTS_REMOTE):
+        match = pattern.match(url)
+        if match:
+            return {
+                "host": "azure-devops",
+                "org": match.group("org"),
+                "project": match.group("project").replace("%20", " "),
+            }
+    return {"host": "", "org": "", "project": ""}
+
+
+def remote_and_docs_metadata(repo: Path) -> dict:
+    """Inspect origin remote metadata and conventional docs directories without exposing credentials."""
+    remote = git(repo, "remote", "get-url", "origin")
+    parsed = parse_remote_url(remote.stdout if remote.returncode == 0 else "")
+    docs_dir = next((name for name in DOCS_CANDIDATES if (repo / name).is_dir()), "")
+    return {**parsed, "docs_dir": docs_dir}
 
 
 def commands(repo: Path) -> dict:
@@ -88,10 +137,15 @@ def commands(repo: Path) -> dict:
 
 
 def main() -> int:
-    """Validate the selected repository and print an encoded YAML proposal."""
+    """Validate the selected repository and print an encoded YAML proposal (or JSON metadata)."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo_path", type=Path)
     parser.add_argument("--display-path")
+    parser.add_argument(
+        "--print-remote-meta",
+        action="store_true",
+        help="print secret-free Git remote host/org/project and detected docs folder as JSON",
+    )
     args = parser.parse_args()
     try:
         repo = args.repo_path.resolve(strict=True)
@@ -99,11 +153,14 @@ def main() -> int:
             raise ValueError(f"not a directory: {repo}")
         if git(repo, "rev-parse", "--git-dir").returncode != 0:
             raise ValueError(f"not a Git repository: {repo}")
+        if args.print_remote_meta:
+            print(json.dumps(remote_and_docs_metadata(repo), indent=2))
+            return 0
         entry = {
             "name": repo.name,
             "path": args.display_path if args.display_path is not None else str(args.repo_path),
             "default_branch": default_branch(repo),
-            "branch_pattern": "feature/{task_id}-{slug}",
+            "branch_pattern": DEFAULT_BRANCH_PATTERN,
             "pr_template": next((name for name in PR_TEMPLATES if (repo / name).is_file()), ""),
             "commands": commands(repo),
         }

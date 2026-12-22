@@ -10,7 +10,7 @@ repos: []
 #   - name: repo-a
 #     path: ../repo-a
 #     default_branch: main
-#     branch_pattern: "feature/{task_id}-{slug}"
+#     branch_pattern: "feature/{task_id}"  # https://conventionalbranch.org/ (feature/, bugfix/, hotfix/, release/, chore/)
 #     pr_template: ".github/pull_request_template.md"
 #     commands:
 #       install: ""

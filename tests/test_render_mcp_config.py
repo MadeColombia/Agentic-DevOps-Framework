@@ -94,6 +94,38 @@ class RenderMcpConfigTests(unittest.TestCase):
                 self.assertNotEqual(invalid.returncode, 0)
                 self.assertIn("invalid Azure DevOps organization name", invalid.stderr)
 
+    def test_tool_selections_deduplicate_to_exact_needed_mcps(self):
+        """Map individual tool picks (including additive docs) to the minimal deduplicated MCP set."""
+        cases = (
+            (("--tracker", "jira", "--docs", "confluence"), "atlassian"),
+            (("--tracker", "jira", "--git-host", "github", "--docs", "confluence,repo-docs"), "atlassian,github"),
+            (("--tracker", "azure-boards", "--git-host", "azure-devops", "--docs", "azure-wiki,repo-docs"), "azure-devops"),
+            (("--tracker", "azure-boards", "--git-host", "azure-devops", "--docs", "azure-wiki,confluence,repo-docs"), "azure-devops,atlassian"),
+            (("--tracker", "github-issues", "--git-host", "github", "--docs", "repo-docs"), "github"),
+            (("--docs", "repo-docs"), ""),
+        )
+        for flags, expected in cases:
+            with self.subTest(flags=flags):
+                res = subprocess.run(
+                    [sys.executable, str(PYTHON_RENDERER), *flags, "--resolve-only"],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(res.stdout.strip(), expected)
+
+        none_needed = subprocess.run(
+            [sys.executable, str(PYTHON_RENDERER), "--runtime", "claude-code", "--docs", "repo-docs"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(none_needed.returncode, 0, none_needed.stderr)
+        self.assertEqual(none_needed.stdout.strip(), "NO_EXTERNAL_MCP_REQUIRED")
+
+        unknown = subprocess.run(
+            [sys.executable, str(PYTHON_RENDERER), "--tracker", "linear", "--resolve-only"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertNotEqual(unknown.returncode, 0)
+
     def test_identical_configuration_is_preserved(self):
         """An identical rerun leaves the existing file unchanged."""
         output = self.directory / "mcp.json"

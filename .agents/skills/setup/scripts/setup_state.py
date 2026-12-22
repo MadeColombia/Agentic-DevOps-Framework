@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Track, inspect, and reset step-by-step setup progress without writing to unapproved workspaces.
+"""Track, inspect, and reset strict Q1-Q15 setup progress without writing to unapproved workspaces.
 
 Before workspace preparation is applied, progress is stored in a user-local temporary draft
 keyed by workspace path so cancelling Stage A leaves the target directory completely untouched.
@@ -17,23 +17,34 @@ import stat
 import sys
 import tempfile
 from pathlib import Path
-from typing import Optional
+from typing import Dict, List, Optional, Tuple
 
 
-STEPS = (
-    "target_selected",
-    "layout_selected",
-    "runtimes_selected",
-    "hooks_selected",
-    "python_checked",
-    "workspace_prepared",
-    "providers_configured",
-    "repos_configured",
-    "policies_configured",
-    "evidence_configured",
-    "mcp_configured",
-    "framework_ready",
+QUESTION_MAP: Tuple[Tuple[str, str, str], ...] = (
+    ("target_selected", "Q1", "Confirm target workspace folder & check existing setup"),
+    ("layout_selected", "Q2", "Choose workspace layout"),
+    ("runtimes_selected", "Q3", "Select AI coding runtime(s)"),
+    ("hooks_selected", "Q4", "Optional Git safety hooks"),
+    ("python_checked", "Q5", "Python 3.10+ prerequisite check"),
+    ("workspace_prepared", "Q6", "Review dry-run preview & apply workspace preparation"),
+    ("tracker_selected", "Q7", "Choose issue tracker platform"),
+    ("git_host_selected", "Q8", "Choose Git host & draft PR default"),
+    ("docs_sources_selected", "Q9", "Choose documentation source(s) & repo-docs folder"),
+    ("org_policy_confirmed", "Q10", "Confirm company / client external service permission"),
+    ("repos_configured", "Q11", "Register repositories & confirm detected commands"),
+    ("mcp_configured", "Q12", "Write deduplicated MCP config & sign in to all needed MCPs"),
+    ("project_selected", "Q13", "Select issue tracker project & auto-fetch workflow statuses"),
+    ("docs_space_selected", "Q14", "Select Confluence space / Azure Wiki from connected MCP"),
+    ("policies_configured", "Q15", "Confirm execution & approval gate policies"),
+    ("framework_ready", "Q16", "Confirm validation evidence & verify final readiness"),
 )
+
+STEPS: Tuple[str, ...] = tuple(step for step, _, _ in QUESTION_MAP)
+STEP_TO_QUESTION: Dict[str, Tuple[str, str]] = {step: (qnum, title) for step, qnum, title in QUESTION_MAP}
+LEGACY_STEP_ALIASES: Dict[str, str] = {
+    "providers_configured": "docs_space_selected",
+    "evidence_configured": "framework_ready",
+}
 
 SECRET_PATTERNS = tuple(
     re.compile(pattern)
@@ -94,13 +105,38 @@ def reject_secrets(payload: str) -> None:
         raise ValueError("refusing to store potential credentials or tokens in setup state")
 
 
-def next_remaining_step(completed: list) -> Optional[str]:
-    """Return the earliest step not yet recorded in completed_steps."""
+def normalize_step_name(step: str) -> str:
+    """Resolve legacy step aliases to canonical Q1-Q15 step names."""
+    resolved = LEGACY_STEP_ALIASES.get(step, step)
+    if resolved not in STEPS:
+        raise ValueError(f"unknown setup step: {step}")
+    return resolved
+
+
+def pending_mcp_list(data: dict) -> List[str]:
+    """Extract any disconnected/skipped MCP names recorded in state data."""
+    raw = data.get("pending_mcps", [])
+    if not isinstance(raw, list):
+        return []
+    return [str(item) for item in raw if isinstance(item, str) and item.strip()]
+
+
+def next_remaining_step(completed: List[str], data: Optional[dict] = None) -> Optional[str]:
+    """Return the earliest step not yet completed (or `mcp_configured` if pending_mcps remain)."""
     done = set(completed)
     for step in STEPS:
         if step not in done:
             return step
+    if data and pending_mcp_list(data):
+        return "mcp_configured"
     return None
+
+
+def question_metadata(step: Optional[str]) -> Tuple[Optional[str], Optional[str]]:
+    """Return (`Q#`, `title`) for a step name, or `(None, None)` when complete."""
+    if step is None or step not in STEP_TO_QUESTION:
+        return None, None
+    return STEP_TO_QUESTION[step]
 
 
 def write_json_atomic(path: Path, payload: dict, private: bool = False) -> None:
@@ -161,29 +197,38 @@ def infer_existing_workspace_state(workspace: Path) -> Optional[dict]:
         "python_checked",
         "workspace_prepared",
     ]
-    providers_file = workspace / "config" / "providers.yaml"
-    if providers_file.is_file():
-        text = providers_file.read_text(encoding="utf-8", errors="replace")
-        if re.search(r'^\s*type:\s*"?(?:jira|azure-boards|github-issues|github|azure-devops)"?\s*(?:#.*)?$', text, re.M):
-            completed.append("providers_configured")
     repos_file = workspace / "config" / "repos.yaml"
+    has_repos = False
     if repos_file.is_file():
         text = repos_file.read_text(encoding="utf-8", errors="replace")
         if re.search(r"^\s*-\s*name:\s*\S+", text, re.M):
-            completed.extend(["repos_configured", "policies_configured", "evidence_configured"])
+            has_repos = True
+            completed.append("repos_configured")
     has_mcp = (workspace / ".mcp.json").is_file() or (workspace / ".vscode" / "mcp.json").is_file()
     if has_mcp:
         completed.append("mcp_configured")
-    is_complete = "providers_configured" in completed and "repos_configured" in completed
-    if is_complete:
-        completed = list(STEPS)
+    providers_file = workspace / "config" / "providers.yaml"
+    has_providers = False
+    if providers_file.is_file():
+        text = providers_file.read_text(encoding="utf-8", errors="replace")
+        if re.search(r'^\s*type:\s*"?(?:jira|azure-boards|github-issues|github|azure-devops)"?\s*(?:#.*)?$', text, re.M):
+            has_providers = True
+            completed.extend(["tracker_selected", "git_host_selected", "docs_sources_selected", "org_policy_confirmed", "project_selected", "docs_space_selected"])
+
+    is_complete = has_providers and has_repos
+    ordered = list(STEPS) if is_complete else [step for step in STEPS if step in set(completed)]
+    nxt = None if is_complete else next_remaining_step(ordered)
+    qnum, qtitle = question_metadata(nxt)
     return {
         "version": 1,
         "workspace": os.path.abspath(str(workspace)),
         "status": "complete" if is_complete else "incomplete",
         "storage": "inferred",
-        "completed_steps": completed,
-        "next_step": None if is_complete else next_remaining_step(completed),
+        "completed_steps": ordered,
+        "next_step": nxt,
+        "next_question": qnum,
+        "next_question_title": qtitle,
+        "pending_mcps": [],
         "data": {
             "layout": layout,
             "runtimes": runtimes,
@@ -194,7 +239,7 @@ def infer_existing_workspace_state(workspace: Path) -> Optional[dict]:
 
 
 def inspect_state(workspace: Path) -> dict:
-    """Return current setup status (`fresh`, `incomplete`, or `complete`) for a workspace."""
+    """Return current setup status (`fresh`, `incomplete`, or `complete`) and exact next Q#."""
     ws_abs = os.path.abspath(str(workspace))
     if not workspace.exists() or not workspace.is_dir():
         raise ValueError(f"workspace does not exist or is not a directory: {workspace}")
@@ -210,22 +255,31 @@ def inspect_state(workspace: Path) -> dict:
 
     if saved is not None:
         raw_steps = saved.get("completed_steps", [])
-        if not isinstance(raw_steps, list) or any(s not in STEPS for s in raw_steps):
-            raise ValueError("saved setup state contains invalid step names")
-        completed = [step for step in STEPS if step in raw_steps]
-        status = saved.get("status", "incomplete")
-        if status not in ("incomplete", "complete"):
-            raise ValueError("saved setup state has invalid status")
+        if not isinstance(raw_steps, list):
+            raise ValueError("saved setup state completed_steps must be a list")
+        normalized_steps = [normalize_step_name(s) for s in raw_steps]
+        completed = [step for step in STEPS if step in set(normalized_steps)]
         data = saved.get("data", {})
         if not isinstance(data, dict):
             raise ValueError("saved setup state data must be an object")
+        pending = pending_mcp_list(data)
+        status = saved.get("status", "incomplete")
+        if status not in ("incomplete", "complete"):
+            raise ValueError("saved setup state has invalid status")
+        if pending:
+            status = "incomplete"
+        nxt = None if status == "complete" else next_remaining_step(completed, data)
+        qnum, qtitle = question_metadata(nxt)
         return {
             "version": 1,
             "workspace": ws_abs,
             "status": status,
             "storage": storage,
             "completed_steps": completed,
-            "next_step": None if status == "complete" else next_remaining_step(completed),
+            "next_step": nxt,
+            "next_question": qnum,
+            "next_question_title": qtitle,
+            "pending_mcps": pending,
             "data": data,
             "updated_at": saved.get("updated_at"),
         }
@@ -234,6 +288,7 @@ def inspect_state(workspace: Path) -> dict:
     if inferred is not None:
         return inferred
 
+    qnum, qtitle = question_metadata(STEPS[0])
     return {
         "version": 1,
         "workspace": ws_abs,
@@ -241,6 +296,9 @@ def inspect_state(workspace: Path) -> dict:
         "storage": "none",
         "completed_steps": [],
         "next_step": STEPS[0],
+        "next_question": qnum,
+        "next_question_title": qtitle,
+        "pending_mcps": [],
         "data": {},
         "updated_at": None,
     }
@@ -248,32 +306,42 @@ def inspect_state(workspace: Path) -> dict:
 
 def save_step(workspace: Path, step: str, extra_data: Optional[dict] = None,
               explicit_status: Optional[str] = None) -> dict:
-    """Save progress for one setup step, promoting draft to `.adf/setup-state.json` post-apply."""
-    if step not in STEPS:
-        raise ValueError(f"unknown setup step: {step}")
+    """Save progress for one Q1-Q15 setup step, blocking `complete` if `pending_mcps` remain."""
+    canonical_step = normalize_step_name(step)
     current = inspect_state(workspace)
     completed_set = set(current["completed_steps"])
-    completed_set.add(step)
+    completed_set.add(canonical_step)
     completed = [candidate for candidate in STEPS if candidate in completed_set]
 
     merged_data = dict(current["data"])
     if extra_data:
         merged_data.update(extra_data)
 
-    status = explicit_status or ("complete" if step == "framework_ready" else "incomplete")
+    pending = pending_mcp_list(merged_data)
+    if pending:
+        status = "incomplete"
+    else:
+        status = explicit_status or ("complete" if canonical_step == "framework_ready" else "incomplete")
+
     if status == "complete":
         completed = list(STEPS)
 
+    nxt = None if status == "complete" else next_remaining_step(completed, merged_data)
+    qnum, qtitle = question_metadata(nxt)
+
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     managed_exists = (workspace / ".adf" / "managed-files.json").is_file()
-    use_workspace_file = managed_exists or step in STEPS[STEPS.index("workspace_prepared"):]
+    use_workspace_file = managed_exists or canonical_step in STEPS[STEPS.index("workspace_prepared"):]
 
     payload = {
         "version": 1,
         "workspace": os.path.abspath(str(workspace)),
         "status": status,
         "completed_steps": completed,
-        "next_step": None if status == "complete" else next_remaining_step(completed),
+        "next_step": nxt,
+        "next_question": qnum,
+        "next_question_title": qtitle,
+        "pending_mcps": pending,
         "data": merged_data,
         "updated_at": now,
     }
@@ -325,7 +393,7 @@ def main() -> int:
 
     save_parser = subparsers.add_parser("save", help="record a completed setup step")
     save_parser.add_argument("--workspace", type=Path, required=True)
-    save_parser.add_argument("--step", choices=STEPS, required=True)
+    save_parser.add_argument("--step", choices=(*STEPS, *LEGACY_STEP_ALIASES.keys()), required=True)
     save_parser.add_argument("--status", choices=("incomplete", "complete"))
     save_parser.add_argument("--data", help="optional JSON object with step answers/metadata")
 

@@ -30,6 +30,8 @@ class PluginDistributionTests(unittest.TestCase):
         )
         self.assertEqual(claude_entry["name"], claude["name"])
         self.assertEqual(claude["name"], portable["name"])
+        self.assertEqual(claude_entry["version"], claude["version"])
+        self.assertEqual(claude["version"], portable["version"])
         self.assertEqual(
             portable["$schema"],
             "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",

@@ -56,6 +56,7 @@ class SetupStateTests(unittest.TestCase):
         self.assertEqual(inspected["status"], "incomplete")
         self.assertEqual(inspected["completed_steps"], ["target_selected", "layout_selected"])
         self.assertEqual(inspected["next_step"], "runtimes_selected")
+        self.assertEqual(inspected["next_question"], "Q3")
         self.assertEqual(inspected["data"]["layout"], "custom")
 
     def test_post_apply_promotes_draft_to_workspace_and_completes(self):
@@ -95,7 +96,8 @@ class SetupStateTests(unittest.TestCase):
         )
         inferred = self.state.inspect_state(self.workspace)
         self.assertEqual(inferred["status"], "incomplete")
-        self.assertEqual(inferred["next_step"], "providers_configured")
+        self.assertEqual(inferred["next_step"], "tracker_selected")
+        self.assertEqual(inferred["next_question"], "Q7")
 
         config_dir = self.workspace / "config"
         config_dir.mkdir()
@@ -103,6 +105,24 @@ class SetupStateTests(unittest.TestCase):
         (config_dir / "repos.yaml").write_text('layout: "single-repo"\nrepos:\n  - name: "app"\n', encoding="utf-8")
         completed = self.state.inspect_state(self.workspace)
         self.assertEqual(completed["status"], "complete")
+
+    def test_pending_mcps_blocks_premature_completion_and_resumes_at_q12(self):
+        """An MCP deferred during Q12 keeps setup incomplete and points re-runs back to Q12."""
+        adf_dir = self.workspace / ".adf"
+        adf_dir.mkdir()
+        (adf_dir / "managed-files.json").write_text('{"version": 1, "status": "ready", "layout": "inside", "files": {}}', encoding="utf-8")
+        for step in self.state.STEPS[:-1]:
+            extra = {"pending_mcps": ["atlassian"]} if step == "mcp_configured" else None
+            self.state.save_step(self.workspace, step, extra_data=extra)
+        blocked = self.state.save_step(self.workspace, "framework_ready", explicit_status="complete")
+        self.assertEqual(blocked["status"], "incomplete")
+        self.assertEqual(blocked["next_step"], "mcp_configured")
+        self.assertEqual(blocked["next_question"], "Q12")
+        self.assertEqual(blocked["pending_mcps"], ["atlassian"])
+
+        resolved = self.state.save_step(self.workspace, "mcp_configured", extra_data={"pending_mcps": []}, explicit_status="complete")
+        self.assertEqual(resolved["status"], "complete")
+        self.assertIsNone(resolved["next_question"])
 
 
 if __name__ == "__main__":

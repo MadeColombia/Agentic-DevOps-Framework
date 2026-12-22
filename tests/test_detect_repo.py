@@ -93,6 +93,41 @@ class DetectRepoTests(unittest.TestCase):
         self.assertEqual(entry["commands"]["test"], "pytest")
         self.assertEqual(entry["commands"]["lint"], "ruff check .")
 
+    def test_conventional_branch_default_and_remote_metadata_detection(self):
+        """Default to Conventional Branch feature/{task_id} and extract secret-free remote org/docs metadata."""
+        (self.repo / "docs").mkdir()
+        subprocess.run(
+            ["git", "-C", str(self.repo), "remote", "add", "origin", "https://oauth2:ghp_faketoken@github.com/MadeColombia/demo-service.git"],
+            capture_output=True, check=True,
+        )
+        yaml_res = self.run_detector(direct=True)
+        self.assertEqual(yaml_res.returncode, 0, yaml_res.stderr)
+        entry = yaml.safe_load(yaml_res.stdout)[0]
+        self.assertEqual(entry["branch_pattern"], "feature/{task_id}")
+
+        meta_res = subprocess.run(
+            [sys.executable, str(PYTHON_DETECTOR), str(self.repo), "--print-remote-meta"],
+            text=True, capture_output=True, check=False,
+        )
+        self.assertEqual(meta_res.returncode, 0, meta_res.stderr)
+        self.assertNotIn("ghp_faketoken", meta_res.stdout)
+        meta = json.loads(meta_res.stdout)
+        self.assertEqual(meta, {"host": "github", "org": "MadeColombia", "project": "demo-service", "docs_dir": "docs"})
+
+        subprocess.run(
+            ["git", "-C", str(self.repo), "remote", "set-url", "origin", "https://dev.azure.com/contoso/Web%20Portal/_git/payments"],
+            capture_output=True, check=True,
+        )
+        ado_res = subprocess.run(
+            [sys.executable, str(PYTHON_DETECTOR), str(self.repo), "--print-remote-meta"],
+            text=True, capture_output=True, check=False,
+        )
+        self.assertEqual(ado_res.returncode, 0, ado_res.stderr)
+        self.assertEqual(
+            json.loads(ado_res.stdout),
+            {"host": "azure-devops", "org": "contoso", "project": "Web Portal", "docs_dir": "docs"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

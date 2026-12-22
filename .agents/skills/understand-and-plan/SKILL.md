@@ -68,7 +68,7 @@ Consult `references/readiness-and-on-hold.md` and evaluate whether all necessary
 1. Identify the target repository (or repositories) from `config/repos.yaml`.
 2. Inspect each target repo:
    - Repo instructions (`AGENTS.md`, `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`).
-   - Branch naming convention (`branch_pattern` in `config/repos.yaml`).
+   - Branch naming convention (`branch_pattern` in `config/repos.yaml`, following [Conventional Branch](https://conventionalbranch.org/) prefixes such as `feature/<task-id>`, `bugfix/<task-id>`, `hotfix/<task-id>`, `release/<task-id>`, or `chore/<task-id>`, defaulting to `feature/<task-id>`).
    - Existing PR template (`pr_template`).
    - Configured `install`, `lint`, `test`, and `build` commands.
    - Relevant source files and existing tests.

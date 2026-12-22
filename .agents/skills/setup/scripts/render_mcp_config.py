@@ -18,6 +18,38 @@ ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 ENV_PLACEHOLDER = re.compile(r"\$\{([A-Z0-9_]+)\}")
 ORG_SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
+TOOL_TO_MCP = {
+    "jira": "atlassian",
+    "confluence": "atlassian",
+    "github": "github",
+    "github-issues": "github",
+    "azure-boards": "azure-devops",
+    "azure-devops": "azure-devops",
+    "azure-repos": "azure-devops",
+    "azure-wiki": "azure-devops",
+    "repo-docs": None,
+    "none": None,
+    "": None,
+}
+
+
+def providers_for_tools(tracker: str = "", git_host: str = "", docs: str = "") -> list:
+    """Deduplicate selected tracker, Git host, and docs tools into exact catalog MCP names."""
+    doc_items = [item.strip().lower() for item in (docs or "").split(",") if item.strip()]
+    selections = [
+        (tracker or "").strip().lower(),
+        (git_host or "").strip().lower(),
+        *doc_items,
+    ]
+    resolved = []
+    for tool in selections:
+        if tool not in TOOL_TO_MCP:
+            raise ValueError(f"unknown tool selection: {tool}")
+        mcp = TOOL_TO_MCP[tool]
+        if mcp and mcp not in resolved:
+            resolved.append(mcp)
+    return resolved
+
 
 def env_name(value: object) -> str:
     """Validate an environment variable name before rendering a reference."""
@@ -129,17 +161,40 @@ def write_output(path: Path, content: str) -> str:
 def main() -> int:
     """Validate the request and render its configuration or explicit error."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--runtime", required=True, choices=("claude-code", "github-copilot"))
-    parser.add_argument("--providers", required=True)
+    parser.add_argument("--runtime", choices=("claude-code", "github-copilot"))
+    parser.add_argument("--providers", help="comma-separated catalog provider names")
+    parser.add_argument("--tracker", default="", help="selected issue tracker tool (jira, azure-boards, github-issues)")
+    parser.add_argument("--git-host", default="", help="selected Git host tool (github, azure-devops)")
+    parser.add_argument("--docs", default="", help="comma-separated documentation tools (confluence, repo-docs, azure-wiki, none)")
+    parser.add_argument("--resolve-only", action="store_true", help="print deduplicated MCP provider list and exit")
     parser.add_argument("--azure-org", help="optional Azure DevOps organization slug")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    names = list(dict.fromkeys(name.strip() for name in args.providers.split(",") if name.strip()))
-    if not names:
-        print("ERROR: at least one provider is required", file=sys.stderr)
-        return 2
-    catalog = Path(os.environ.get("ADF_MCP_CATALOG", Path(__file__).resolve().parent.parent / "references" / "mcp-catalog.yaml"))
+
     try:
+        if args.providers is not None:
+            names = list(dict.fromkeys(name.strip() for name in args.providers.split(",") if name.strip()))
+            if not names:
+                print("ERROR: at least one provider is required", file=sys.stderr)
+                return 2
+        elif args.tracker or args.git_host or args.docs:
+            names = providers_for_tools(args.tracker, args.git_host, args.docs)
+        else:
+            print("ERROR: pass --providers or tool flags (--tracker/--git-host/--docs)", file=sys.stderr)
+            return 2
+
+        if args.resolve_only:
+            print(",".join(names))
+            return 0
+
+        if not args.runtime:
+            print("ERROR: --runtime is required when rendering MCP configuration", file=sys.stderr)
+            return 2
+        if not names:
+            print("NO_EXTERNAL_MCP_REQUIRED")
+            return 0
+
+        catalog = Path(os.environ.get("ADF_MCP_CATALOG", Path(__file__).resolve().parent.parent / "references" / "mcp-catalog.yaml"))
         azure_org = valid_azure_org(args.azure_org)
         content = render(load_mapping(catalog), args.runtime, names, azure_org=azure_org)
         if args.output:
