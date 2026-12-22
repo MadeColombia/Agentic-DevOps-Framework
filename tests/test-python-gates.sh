@@ -18,5 +18,8 @@ fi
 "$PYTHON" "$ROOT_DIR/tests/test_verify_setup.py"
 "$PYTHON" "$ROOT_DIR/tests/test_detect_repo.py"
 "$PYTHON" "$ROOT_DIR/tests/test_render_mcp_config.py"
+"$PYTHON" "$ROOT_DIR/tests/test_select_folder.py"
+"$PYTHON" "$ROOT_DIR/tests/test_setup_state.py"
+"$PYTHON" "$ROOT_DIR/tests/test_uninstall_workspace.py"
 "$PYTHON" "$ROOT_DIR/tests/test_orchestration_repos.py"
 exec "$PYTHON" "$ROOT_DIR/tests/test_provision_python.py"

@@ -141,7 +141,15 @@ def ignored_content(existing: bytes, layout: str, paths: list) -> bytes:
         existing_block = text[start:end + len(IGNORE_END)]
     else:
         existing_block = ""
-    entries = ["context/", ".adf/venv/", ".adf/managed-files.json", ".claude/worktrees/"]
+    entries = [
+        "context/",
+        ".adf/",
+        ".adf/venv/",
+        ".adf/managed-files.json",
+        ".adf/setup-state.json",
+        ".adf/uninstall-preview.json",
+        ".claude/worktrees/",
+    ]
     if layout == "inside":
         entries.append("workspace/")
     if layout in ("single-repo", "custom"):
@@ -157,7 +165,7 @@ def ignored_content(existing: bytes, layout: str, paths: list) -> bytes:
 
 def hook_shim(workspace: Path, hook: str) -> bytes:
     """Build a shim that runs the workspace-owned Python hook and fails closed."""
-    root = workspace.as_posix()
+    root = workspace.as_posix().replace("'", "'\"'\"'")
     return (
         "#!/bin/sh\n"
         f"{HOOK_MARKER} ({hook})\n"
@@ -191,8 +199,8 @@ def plan_hooks(workspace: Path, repos: tuple, managed: dict, refresh: bool, repl
         entries.append({"repo": str(repo), "hook": hook, "path": path, "action": "skip",
                         "reason": reason, "before": None, "after": None})
 
-    if "'" in str(workspace) or "\n" in str(workspace):
-        skip(workspace, "workspace path contains characters that cannot be quoted safely in a hook shim")
+    if "\n" in str(workspace) or "\r" in str(workspace):
+        skip(workspace, "workspace path contains line-break characters that cannot be quoted safely in a hook shim")
         return entries
     for name in repos:
         repo = Path(name)

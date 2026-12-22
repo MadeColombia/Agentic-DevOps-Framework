@@ -87,11 +87,13 @@ Choose your AI coding tool below. Installing the plugin only makes the `setup` s
 
 When `setup` starts, it walks through an interactive, one-question-at-a-time preparation phase before writing anything:
 
-1. **Confirm Target Folder**: Verifies the active workspace path you want to prepare.
-2. **Choose Workspace Layout**: Recommends `inside`, `alongside`, `single-repo`, or `custom` based on visible folder structure and asks you to confirm.
+1. **Confirm Target Folder & Check Existing Setup**:
+   - Explains whether to pick a single product repo root or a multi-repo coordinator folder, recommends a target based on what is open in your editor, and offers the **native OS folder picker dialog** (`Browse for a folder…`) first whenever picking or adding any directory path.
+   - **Automatic step-by-step save & resume**: Every setup step is saved automatically. If setup was interrupted earlier, re-running `setup` shows what was already configured and offers **Continue setup** or **Start all over**. If setup is already complete, re-running `setup` offers **Make changes** or **Delete the framework** (see [Updating, Resuming, or Uninstalling](#updating-resuming-or-uninstalling)).
+2. **Choose Workspace Layout**: Shows a concise scan-based recommendation plus a 1-line explanation of **`Inside`**, **`Alongside`**, **`Single repo`**, and **`Custom`** (opening the native OS folder picker automatically if you pick **`Custom`**).
 3. **Select Runtime(s) & Optional Git Hooks**:
    - Pick **Claude Code**, **GitHub Copilot**, or **both**.
-   - Decide whether to install portable Git hooks (`pre-commit` and `pre-push`) that block direct commits/pushes to protected branches and unapproved task commits. If enabled, you explicitly name each repository where hooks should be installed — existing custom hooks or `core.hooksPath` configs are preserved and never silently overwritten.
+   - Portable Git hooks (`pre-commit` and `pre-push`) work across **all 4 layouts** whenever product Git repositories exist. If you chose **`Inside`** before any product repos are cloned into `workspace/` (or **`Single repo`** before `git init`), setup skips the hook question automatically until repos exist. When enabled, you pick target repositories via candidates or the native folder picker — existing custom hooks and `core.hooksPath` configs are never overwritten silently.
 4. **Check Python**: Detects Python 3.10+ without modifying your global Python installation.
 5. **Review Dry-Run Preview**: Runs `prepare_workspace.py` in preview mode and displays every file to be created, ignore rule addition, preserved file, conflict, and per-repo hook action.
    - *Cancelling here leaves your folder completely untouched.*
@@ -104,7 +106,13 @@ When `setup` starts, it walks through an interactive, one-question-at-a-time pre
 | **Claude Code** | `CLAUDE.md` (`@AGENTS.md`), `.claude/skills/*` *(managed copies)*, `.claude/settings.json` | `.mcp.json` | `.claude/settings.json` (`deny`/`ask` rules), optional `PreToolUse` hook + portable Git hooks |
 | **GitHub Copilot** | `AGENTS.md`, `.github/copilot-instructions.md`, `.agents/skills/*` | `.vscode/mcp.json` | Portable Git hooks (`pre-commit`, `pre-push`) + `scripts/gate-check.sh` |
 
-> **Updating or migrating later**: Re-running setup never overwrites your customized `config/*.yaml`. To pull updated framework assets after a plugin update, explicitly ask setup to preview a **`--refresh`** (which updates only unmodified managed files). Workspaces created by the retired `scripts/install.sh` installer are reported as conflicts for manual integration rather than changed silently.
+#### Updating, Resuming, or Uninstalling
+- **Resume an interrupted setup**: Re-run `setup` in the folder — it summarizes completed steps and lets you **Continue** from the exact next step or **Start all over**.
+- **Refresh after a plugin update**: Re-running setup preserves your customized `config/*.yaml`. Ask setup to preview a **`--refresh`** to update unmodified framework files. Workspaces created by the retired `scripts/install.sh` installer are reported as conflicts for manual integration.
+- **Delete / Uninstall the framework**: Re-run `setup` on a completed workspace and choose **Delete the framework**:
+  - Lets you choose whether to also remove or **keep** your **Claude Code** and/or **GitHub Copilot** runtime & MCP configurations (`--keep-runtimes`).
+  - Surgically deletes **only** framework-owned files and edits shared files (`.gitignore`, `.git/info/exclude`, `.mcp.json`, `.vscode/mcp.json`, `.claude/settings.json`) to strip framework blocks while leaving **100% of your project source, promoted specs, and custom settings untouched**.
+  - Protected by a **strict out-of-band human confirmation gate** (a native OS confirmation modal defaulting to *Cancel*, or a `/dev/tty` one-time code on headless SSH) so an AI agent cannot self-approve deletion.
 
 ---
 

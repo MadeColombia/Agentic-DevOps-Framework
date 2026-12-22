@@ -159,6 +159,62 @@ class HookTests(unittest.TestCase):
         self.assertIn("local changes", plan["hooks"][0]["reason"])
         self.assertTrue(edited.read_text(encoding="utf-8").endswith("# local edit\n"))
 
+    def test_hooks_enforce_policies_across_all_four_layouts_and_apostrophe_paths(self):
+        """Verify portable Git hooks enforce branch and Gate 1 rules in inside, alongside, single-repo, and custom."""
+        base = Path(self.temporary.name) / "team's multi-layout check"
+        base.mkdir()
+        for layout in ("inside", "alongside", "single-repo", "custom"):
+            with self.subTest(layout=layout):
+                slot = base / layout
+                slot.mkdir()
+                if layout == "inside":
+                    ws = slot / "coord"
+                    ws.mkdir()
+                    repo = self.make_repo(ws / "workspace" / "service")
+                elif layout == "alongside":
+                    ws = slot / "coord"
+                    ws.mkdir()
+                    repo = self.make_repo(slot / "sibling-service")
+                elif layout == "single-repo":
+                    ws = self.make_repo(slot / "product-repo")
+                    repo = ws
+                else:
+                    ws = slot / "custom-coord"
+                    ws.mkdir()
+                    repo = self.make_repo(slot / "external" / "custom-service")
+
+                plan, desired = prepare_workspace.make_plan(
+                    ws, PLUGIN, layout, ("github-copilot",), False, (str(repo),)
+                )
+                self.assertEqual([item["action"] for item in plan["hooks"]], ["create", "create"])
+                prepare_workspace.apply_plan(ws, plan, desired)
+                py_shim = ws / ".adf" / "venv" / "bin" / "python"
+                py_shim.parent.mkdir(parents=True, exist_ok=True)
+                py_shim.write_bytes(f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" "$@"\n'.encode("utf-8"))
+                py_shim.chmod(0o755)
+
+                task = ws / "context" / "tasks" / "US-300"
+                task.mkdir(parents=True)
+                (task / "context.md").write_text("---\nreadiness: READY\n---\n", encoding="utf-8")
+                (task / "spec.md").write_text(
+                    '---\napproval_gate_1: APPROVED\napproved_by: "bob"\n---\n', encoding="utf-8"
+                )
+
+                # Direct commit on protected main is blocked
+                (repo / "m.txt").write_text("x\n", encoding="utf-8")
+                self.git(repo, "add", "m.txt")
+                blocked_main = self.git(repo, "commit", "-m", "main edit", check=False)
+                self.assertNotEqual(blocked_main.returncode, 0)
+                self.assertIn("protected branch", blocked_main.stderr)
+                self.git(repo, "reset", "--hard", "HEAD")
+
+                # Approved task branch commit passes
+                self.git(repo, "checkout", "-B", "feature/US-300-ok", "main")
+                (repo / "ok.txt").write_text("ok\n", encoding="utf-8")
+                self.git(repo, "add", "ok.txt")
+                allowed = self.git(repo, "commit", "-m", "approved change", check=False)
+                self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -126,6 +126,17 @@ class SchemaAndTemplateTests(unittest.TestCase):
         """Pin the setup procedure's consent, layout, Python and hook safeguards."""
         text = " ".join((ROOT / ".agents" / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8").split())
         required = (
+            "recommend a target folder based on what you see",
+            "scripts/select_folder.py",
+            "scripts/setup_state.py",
+            "scripts/uninstall_workspace.py",
+            "Continue setup",
+            "Start all over",
+            "Make changes",
+            "Delete the framework",
+            "--keep-runtimes",
+            "contains **zero Git repositories**, **do not ask the hooks question**",
+            "Do not create a missing target",
             "Always offer **Inside**, **Alongside**, **Single repo**, and **Custom**",
             "Do not enumerate unopened siblings",
             "Never register discovered repos or grant access based on a recommendation",
