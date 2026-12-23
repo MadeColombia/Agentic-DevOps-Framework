@@ -234,19 +234,17 @@ def check_dashboard_running(port: int = 8765) -> bool:
 
 
 def resolve_repo_context_paths(workspace: Path, repo_entry: Optional[Dict[str, Any]]) -> Dict[str, str]:
-    """Return the repo's uploaded context_dir and specs_dir (adapting to existing docs/)."""
+    """Return the repo's uploaded context_dir (adapting to existing docs/)."""
     if not repo_entry:
-        return {"repo_context_dir": "", "repo_specs_dir": ""}
+        return {"repo_context_dir": ""}
     rel_repo = str(repo_entry.get("path") or ".")
     repo_root = (workspace / rel_repo).resolve()
     ctx_dir = str(repo_entry.get("context_dir") or "").strip()
     if not ctx_dir:
         existing_docs = next((d for d in ("docs", "documentation") if (repo_root / d).is_dir()), "")
         ctx_dir = existing_docs or "context"
-    specs_dir = str(repo_entry.get("specs_dir") or f"{ctx_dir}/specs").strip()
     return {
         "repo_context_dir": ctx_dir,
-        "repo_specs_dir": specs_dir,
     }
 
 
@@ -414,6 +412,51 @@ def ensure_single_spec(
     return spec_path
 
 
+def cmd_list(args: argparse.Namespace) -> int:
+    """List local unfinished/active/parked/waiting tasks to pair with the planner ticket picker."""
+    workspace = args.workspace.resolve(strict=True)
+    ctx_dir = context_root(workspace)
+    active = read_active_state(ctx_dir)
+    tasks_dir = ctx_dir / "tasks"
+    all_entries = []
+    if tasks_dir.is_dir() and not is_link(tasks_dir):
+        for entry in sorted(tasks_dir.iterdir(), key=lambda p: p.name):
+            if entry.is_dir() and not is_link(entry) and TASK_ID_RE.fullmatch(entry.name):
+                info = inspect_task(workspace, ctx_dir, entry.name)
+                if info["exists"]:
+                    all_entries.append(info)
+
+    active_id = active["active_task"]
+    parallel_set = set(active["parallel_tasks"])
+    parked_set = set(active["parked_tasks"])
+
+    def sort_key(item: Dict[str, Any]) -> Tuple[int, str]:
+        tid = item["task_id"]
+        if tid == active_id:
+            return (0, tid)
+        if tid in parallel_set:
+            return (1, tid)
+        if tid in parked_set:
+            return (2, tid)
+        return (3, tid)
+
+    unfinished = sorted(
+        (item for item in all_entries if item["task_stage"] != "COMPLETED"),
+        key=sort_key,
+    )
+    completed_count = sum(1 for item in all_entries if item["task_stage"] == "COMPLETED")
+
+    print(json.dumps({
+        "dashboard_running": check_dashboard_running(args.dashboard_port),
+        "active_task": active_id,
+        "parked_tasks": active["parked_tasks"],
+        "parallel_tasks": active["parallel_tasks"],
+        "unfinished_tasks": unfinished,
+        "completed_count": completed_count,
+    }, indent=2))
+    return 0
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     """Inspect current active task, deduplicated task state, and dashboard status."""
     workspace = args.workspace.resolve(strict=True)
@@ -578,6 +621,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
+    p_list = sub.add_parser("list", help="list local unfinished/waiting tasks for the ticket picker")
+    p_list.add_argument("--workspace", type=Path, required=True)
+    p_list.add_argument("--dashboard-port", type=int, default=8765)
+
     p_status = sub.add_parser("status", help="check active task, deduplication, and dashboard status")
     p_status.add_argument("--workspace", type=Path, required=True)
     p_status.add_argument("--task", required=True)
@@ -609,6 +656,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         handler = {
+            "list": cmd_list,
             "status": cmd_status,
             "activate": cmd_activate,
             "set-stage": cmd_set_stage,

@@ -884,8 +884,13 @@ def collect(workspace: Path, now: Optional[datetime] = None) -> Dict[str, Any]:
             "gate2_required": approvals_exec.get("before_pr", True) is not False,
             "protect_default_branch": git_exec.get("protect_default_branch", True) is not False,
             "use_worktrees": git_exec.get("use_worktrees") is True,
-            "promote_specs": specs_exec.get("promote_on_deliver", True) is not False,
-            "specs_directory": str(specs_exec.get("directory") or "docs/specs"),
+            "post_pr_spec_comment": specs_exec.get("post_pr_comment", True) is not False,
+            "local_retention_days": (
+                specs_exec.get("local_retention_days")
+                if isinstance(specs_exec.get("local_retention_days"), int)
+                and not isinstance(specs_exec.get("local_retention_days"), bool)
+                else 180
+            ),
         },
         "summary": counts,
         "active_repos": active_repos,

@@ -65,6 +65,13 @@ optional_evidence:
 ## Context & Spec Alignment Check
 - **Changes aligned with `context.md` & `spec.md`?**: Yes / Updated *(note any substantial discoveries or adjustments synced back into `context.md` / `spec.md`)*
 
+## Approved Documentation Updates
+<!-- Only update docs when an important change would leave existing docs out of date. Every update, post-deliver re-update, or post-deliver erasure requires explicit user approval. -->
+
+| Document / Page | Source (`repo-context` / `repo-docs` / `confluence` / `azure-wiki`) | Pre-Edit Baseline (Commit SHA / Page Version) | Action (`Updated` / `Re-updated` / `Erased`) | Approved By |
+|---|---|---|---|---|
+| | | | | |
+
 ## Known Limitations & Unvalidated Items
 -
 

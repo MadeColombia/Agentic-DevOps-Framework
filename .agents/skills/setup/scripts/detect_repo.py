@@ -92,14 +92,12 @@ def parse_remote_url(raw_url: str) -> dict:
 
 
 def adaptive_context_dirs(repo: Path) -> dict:
-    """Adapt to an existing docs folder (reusing its specs subfolder if present), or fall back to context/."""
+    """Adapt to an existing docs folder, or fall back to context/ for general repo docs/context."""
     existing_docs = next((name for name in DOCS_CANDIDATES if (repo / name).is_dir()), "")
     context_dir = existing_docs or "context"
-    specs_dir = f"{context_dir}/specs"
     return {
         "docs_dir": existing_docs,
         "context_dir": context_dir,
-        "specs_dir": specs_dir,
     }
 
 
@@ -108,7 +106,7 @@ def remote_and_docs_metadata(repo: Path) -> dict:
     remote = git(repo, "remote", "get-url", "origin")
     parsed = parse_remote_url(remote.stdout if remote.returncode == 0 else "")
     dirs = adaptive_context_dirs(repo)
-    return {**parsed, "docs_dir": dirs["docs_dir"], "context_dir": dirs["context_dir"], "specs_dir": dirs["specs_dir"]}
+    return {**parsed, "docs_dir": dirs["docs_dir"], "context_dir": dirs["context_dir"]}
 
 
 def commands(repo: Path) -> dict:
@@ -175,7 +173,6 @@ def main() -> int:
             "default_branch": default_branch(repo),
             "branch_pattern": DEFAULT_BRANCH_PATTERN,
             "context_dir": dirs["context_dir"],
-            "specs_dir": dirs["specs_dir"],
             "pr_template": next((name for name in PR_TEMPLATES if (repo / name).is_file()), ""),
             "commands": commands(repo),
         }

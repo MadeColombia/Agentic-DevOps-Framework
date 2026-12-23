@@ -93,7 +93,7 @@ class DetectRepoTests(unittest.TestCase):
         self.assertEqual(entry["commands"]["test"], "pytest")
         self.assertEqual(entry["commands"]["lint"], "ruff check .")
         self.assertEqual(entry["context_dir"], "context")
-        self.assertEqual(entry["specs_dir"], "context/specs")
+        self.assertNotIn("specs_dir", entry)
 
     def test_conventional_branch_default_and_remote_metadata_detection(self):
         """Default to Conventional Branch feature/{task_id} and extract secret-free remote org/docs metadata."""
@@ -107,7 +107,7 @@ class DetectRepoTests(unittest.TestCase):
         entry = yaml.safe_load(yaml_res.stdout)[0]
         self.assertEqual(entry["branch_pattern"], "feature/{task_id}")
         self.assertEqual(entry["context_dir"], "docs")
-        self.assertEqual(entry["specs_dir"], "docs/specs")
+        self.assertNotIn("specs_dir", entry)
 
         meta_res = subprocess.run(
             [sys.executable, str(PYTHON_DETECTOR), str(self.repo), "--print-remote-meta"],
@@ -118,7 +118,7 @@ class DetectRepoTests(unittest.TestCase):
         meta = json.loads(meta_res.stdout)
         self.assertEqual(meta, {
             "host": "github", "org": "MadeColombia", "project": "demo-service",
-            "docs_dir": "docs", "context_dir": "docs", "specs_dir": "docs/specs",
+            "docs_dir": "docs", "context_dir": "docs",
         })
 
         subprocess.run(
@@ -134,7 +134,7 @@ class DetectRepoTests(unittest.TestCase):
             json.loads(ado_res.stdout),
             {
                 "host": "azure-devops", "org": "contoso", "project": "Web Portal",
-                "docs_dir": "docs", "context_dir": "docs", "specs_dir": "docs/specs",
+                "docs_dir": "docs", "context_dir": "docs",
             },
         )
 

@@ -53,6 +53,7 @@ for reference in (
     ".agents/skills/setup/references/layouts-and-runtimes.md",
     ".agents/skills/understand-and-plan/references/readiness-and-on-hold.md",
     ".agents/skills/understand-and-plan/references/provider-operations.md",
+    ".agents/skills/understand-and-plan/references/ticket-picker-and-story-creation.md",
     ".agents/skills/deliver/references/doc-impact-checklist.md",
     ".agents/skills/deliver/references/provider-delivery.md",
     ".agents/skills/dashboard/assets/index.html",

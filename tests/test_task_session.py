@@ -81,7 +81,7 @@ class TaskSessionTests(unittest.TestCase):
         self.assertTrue(wt_path.is_dir())
 
         self.assertEqual(act_json["repo_context_dir"], "context")
-        self.assertEqual(act_json["repo_specs_dir"], "context/specs")
+        self.assertNotIn("repo_specs_dir", act_json)
         spec_path = self.workspace / ".adf" / "context" / "tasks" / "ADF-42" / "spec.md"
         self.assertTrue(spec_path.is_file())
         original_spec = spec_path.read_text(encoding="utf-8").replace(
@@ -165,6 +165,20 @@ class TaskSessionTests(unittest.TestCase):
         back_json = json.loads(back.stdout)
         self.assertEqual(back_json["mode"], "resumed")
         self.assertEqual(back_json["active_state"]["active_task"], "ADF-10")
+
+        # Mark ADF-12 completed; `list` should return unfinished tasks ordered with active first
+        self.assertEqual(
+            self.run_cli(
+                "set-stage", "--workspace", str(self.workspace), "--task", "ADF-12", "--stage", "COMPLETED"
+            ).returncode,
+            0,
+        )
+        listed = self.run_cli("list", "--workspace", str(self.workspace), "--dashboard-port", "9")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        list_json = json.loads(listed.stdout)
+        self.assertEqual(list_json["active_task"], "ADF-10")
+        self.assertEqual([t["task_id"] for t in list_json["unfinished_tasks"]], ["ADF-10", "ADF-11"])
+        self.assertEqual(list_json["completed_count"], 1)
 
     def test_fetches_latest_origin_main_by_default_and_honors_base_branch_override(self):
         """Branch from latest origin/main by default, or --base-branch when user specifies otherwise."""

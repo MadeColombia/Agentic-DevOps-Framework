@@ -18,8 +18,8 @@
 
 ## Documentation Review (9-Point Impact Check)
 - [ ] Architecture / User behavior / APIs / Configuration / Business rules / Security / Deployment / Developer instructions / Operations reviewed
-- **Docs updated**: None / List links
-- **Spec promoted to `docs/specs/`**: Yes (`docs/specs/...`) / No
+- **Docs updated**: None / List user-approved doc links
+- **Full spec & findings**: Posted as a PR comment
 
 ## Known Limitations
 - None

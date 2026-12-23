@@ -16,6 +16,16 @@ Use this skill whenever starting, resuming, or switching tasks (e.g., `"work on 
 
 ## Procedure
 
+### Step 0 — Ticket Picker & Guided Story Creation *(when no `<task-id>` is given, or user asks to list/create a task)*
+
+If the user asks to start work, view tasks, or create a story without passing a specific `<task-id>`, follow `.agents/skills/understand-and-plan/references/ticket-picker-and-story-creation.md`:
+1. Run `<workspace>/.adf/venv/bin/python .agents/skills/understand-and-plan/scripts/task_session.py list --workspace <workspace>` and query `<project_key>` in the configured planner (`provider-operations.md`) to display **upfront in one menu**:
+   - **(1) Tasks Assigned to You** *(marking any with local `.adf/context/` progress)*
+   - **(2) Other Current Sprint Tasks** *(showing `Unassigned` or current assignee)*
+   - **(3) Create a New User Story / Task**
+2. **If the user picks Create a New User Story / Task**:
+   - Inspect existing planner tickets for **nomenclature & template** first (**ask the user for clarification if unsure**), refine **what needs to be accomplished & the Definition of Done (DoD)** with the user, search repo context & configured docs for related documents (**sharing clickable links/paths first — NEVER add any doc to the planner description or task context unless the user explicitly approves it**), and create the ticket **assigned to the user** in its initial open/`To Do` status (**do NOT move to `In Progress` unless the user tells you to start that task** — ask right after creating it).
+
 ### Step 1 — Check Workspace, Dashboard & Task-Switch Guard
 
 1. Confirm `config/repos.yaml`, `config/providers.yaml`, `config/execution.yaml`, and `config/evidence.yaml` are configured. If not, invoke `setup` first.

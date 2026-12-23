@@ -22,7 +22,7 @@
 -
 
 #### Documentation Changes / Links
-- None / Links to updated docs and promoted spec (`docs/specs/...`)
+- None / Links to user-approved updated docs (full implementation spec & findings posted in PR comments)
 
 #### Known Limitations
 - None

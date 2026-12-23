@@ -38,12 +38,12 @@ Before running setup, decide how you want the framework arranged relative to you
 # Layout A: inside                     # Layout B: alongside                  # Layout C: single-repo
 my-devops-workspace/                   parent-folder/                         my-product-repo/
 ├── AGENTS.md / CLAUDE.md              ├── devops-workspace/  <-- open here   ├── src/
-├── .agents/skills/                    │   ├── AGENTS.md / CLAUDE.md          ├── docs/ (or context/)   (uploaded repo
-├── config/*.yaml                      │   ├── .agents/skills/                │   ├── repo-context.md    context & specs)
-├── .adf/context/     (gitignored)     │   ├── config/*.yaml                  │   └── specs/
-└── workspace/        (gitignored)     │   └── .adf/context/  (gitignored)    ├── AGENTS.md / CLAUDE.md (excluded via
-    ├── service-api/                   ├── service-api/                       ├── .agents/skills/        .git/info/exclude)
-    └── web-frontend/                  └── web-frontend/                      └── .adf/context/
+├── .agents/skills/                    │   ├── AGENTS.md / CLAUDE.md          ├── docs/ (or context/)   (general repo
+├── config/*.yaml                      │   ├── .agents/skills/                │   └── repo-context.md    docs/context)
+├── .adf/context/     (gitignored)     │   ├── config/*.yaml                  ├── AGENTS.md / CLAUDE.md (excluded via
+└── workspace/        (gitignored)     │   └── .adf/context/  (gitignored)    ├── .agents/skills/        .git/info/exclude)
+    ├── service-api/                   ├── service-api/                       └── .adf/context/
+    └── web-frontend/                  └── web-frontend/
 ```
 
 > **Sibling access in Claude Code (`alongside` / `custom`)**: When product repositories live outside the workspace root, setup asks for explicit permission before adding registered sibling paths to `permissions.additionalDirectories` in `.claude/settings.json`.
@@ -218,8 +218,9 @@ Once setup reports **`framework ready`**, you don't need to invoke helper script
 
 Example working on ticket **`US-201`**:
 
-1. **Start, Resume, or Switch Tasks (`orchestration`)**:
-   > *"Use `orchestration` to work on US-201."*
+1. **Pick, Create, Resume, or Switch Tasks (`orchestration`)**:
+   > *"Show my tasks"* / *"Start a task"* — or *"Use `orchestration` to work on US-201."*
+   - **Interactive Ticket Picker & Story Creator**: If you don't pass a task ID, lists **(1) Tasks Assigned to You** (marking any saved local progress), **(2) Current Sprint Tasks**, and **(3) Create a New User Story** (inspects your planner's nomenclature & template — asking if unclear — refines scope & Definition of Done, shares links to related docs and asks before attaching any, creates the story assigned to you in `To Do`, and asks whether you want to start it right away).
    - Offers once to open the live **Web Dashboard** if it isn't already running.
    - **Zero duplicates & task-switch guard**: Re-running `US-201` always resumes its single `.adf/context/tasks/US-201/spec.md` and worktree. If another unfinished task is currently active, asks whether to **(1) Park & Switch**, **(2) Run in Parallel via Subagent**, or **(3) Stay**.
 2. **Phase 2 — `understand-and-plan`**:
@@ -232,9 +233,10 @@ Example working on ticket **`US-201`**:
    - **Autonomous 5-attempt fix loop + user bypass**: Fixes failures **autonomously up to `5` attempts** (logging root causes in `progress.md`). If `5/5` is reached, asks whether to bypass the limit (`fix_loop_bypassed: true`) and keep fixing.
    - Verifies alignment with `context.md`, creates clean local Conventional Commits, pauses for manual user testing only when required, passes `check-evidence.sh`, and chains straight into `deliver`.
 4. **Phase 4 — `deliver`**:
-   - Updates `<repo>/<docs-or-context>/repo-context.md` (adapting to existing `docs/` or `context/`), runs the **9-point documentation review**, publishes the finished spec into `<repo>/<docs-or-context>/specs/US-201.md`, and deletes `COMPLETED` specs older than **6 months (`180` days)** (`prune_specs.py`).
-   - **Stops at Approval Gate 2** with the full PR preview, evidence summary, and a report of **every autonomous/bypassed fix** applied during development.
-   - After your approval, pushes the branch, opens the PR (posting a PR comment if >6-month-old specs were cleaned up), posts the delivery summary to the planner, and moves the ticket to **`Ready for Review`**.
+   - Runs a selective **9-point documentation review**: if an important change would leave repo docs, `repo-context.md`, Confluence, or Azure Wiki out of date, asks for **explicit user approval** before editing (and reconciles/erases or re-updates docs with user approval if post-deliver changes happen later).
+   - Task specs stay strictly local inside gitignored `.adf/context/` (never uploaded as files into the repo); instead, `render_pr_spec_comment.py` compiles the **full sanitized spec, findings, autonomous fixes, and things to keep in mind**.
+   - **Stops at Approval Gate 2** with the full PR preview, the PR Spec & Findings comment preview, and the verified evidence summary.
+   - After your approval, pushes the branch, opens the PR, **posts the full spec & findings as a comment on the PR**, posts the delivery summary to the planner, and moves the ticket to **`Ready for Review`**.
 5. **PR Review Feedback Loop**:
    - When reviewers leave comments, prompt: *"Address PR review comments on US-201"* — moves the planner back to `In Progress`, re-enters the existing isolated worktree, validates fixes, passes Gate 2, pushes follow-up commits, and moves the planner back to `Ready for Review`.
 
@@ -285,7 +287,7 @@ At any point during development, you can inspect the live state of all tasks, ap
 │       ├── setup/                   # Phase 1: workspace prep, interview, MCP render, verify
 │       ├── understand-and-plan/     # Phase 2: task_session.py, worktree, readiness, spec, Gate 1
 │       ├── develop-and-validate/    # Phase 3: code, 5-try autonomous fix loop, evidence check
-│       ├── deliver/                 # Phase 4: context/doc review, prune_specs.py, Gate 2, PR
+│       ├── deliver/                 # Phase 4: user-approved doc review, Gate 2, PR + spec comment
 │       ├── orchestration/           # Task router, task-switch/parallel guard, multi-repo (repos.sh)
 │       └── dashboard/               # Read-only local web & CLI status dashboard (serve.py)
 ├── .claude/settings.json            # Default Claude Code deny/ask safety rules

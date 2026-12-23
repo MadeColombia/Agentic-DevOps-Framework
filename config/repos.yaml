@@ -11,8 +11,7 @@ repos: []
 #     path: ../repo-a
 #     default_branch: main
 #     branch_pattern: "feature/{task_id}"  # https://conventionalbranch.org/ (feature/, bugfix/, hotfix/, release/, chore/)
-#     context_dir: "docs"                  # Adapts to existing docs folder (e.g. "docs"), or "context" if none exists (committed to Git)
-#     specs_dir: "docs/specs"              # Uploaded completed task specs (<context_dir>/specs, pruned after retention_days)
+#     context_dir: "docs"                  # Adapts to existing docs folder (e.g. "docs"), or "context" if none exists (committed repo docs/context only)
 #     pr_template: ".github/pull_request_template.md"
 #     commands:
 #       install: ""

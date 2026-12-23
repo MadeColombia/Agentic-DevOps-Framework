@@ -15,9 +15,8 @@ fix_loop:
   max_attempts: 5                # Pause after N autonomous fix attempts and ask user whether to bypass
 
 specs:
-  promote_on_deliver: true      # Publish completed spec to the repo's <context_dir>/specs/ on PR delivery
-  directory: specs              # Subfolder inside the repo's docs/context folder for uploaded specs
-  retention_days: 180           # Delete uploaded COMPLETED specs older than N days (6 months; 0 = keep forever) and note in a PR comment
+  post_pr_comment: true         # Post the full spec, findings, and things to keep in mind as a PR comment
+  local_retention_days: 180     # Clean up completed local .adf/context/tasks/<id> folders older than N days (0 = keep forever)
 
 context:
-  directory: .adf/context       # Local, gitignored in-flight task working directory
+  directory: .adf/context       # Local, gitignored task & spec directory (specs are never uploaded to the repo)

@@ -18,6 +18,16 @@ Use this skill when starting or resuming work on a task (e.g., `"work on US-201"
 
 ## Procedure
 
+### Step 0 — Ticket Picker & Guided New User Story Creation *(when no `<task-id>` is provided, or creating a new story)*
+
+Consult `references/ticket-picker-and-story-creation.md` and `references/provider-operations.md`:
+1. **When no `<task-id>` is passed**: Run `scripts/task_session.py list --workspace <workspace>` and query `<project_key>` to show **Tasks Assigned to You** first, **Current Sprint Tasks** second, and **Create a New User Story / Task** third. Wait for user selection (assigning an unassigned sprint task to the user when they choose to start it).
+2. **When creating a new User Story / Task**:
+   - Inspect existing planner tasks to match the project's **nomenclature and template** (**if unsure, ask the user for clarification**).
+   - Think through and agree with the user on **what needs to be accomplished** and a clear **Definition of Done (DoD)**.
+   - Search `<repo>/<context_dir>/` (`repo-context.md`, repo docs, ADRs) and external docs (`Confluence`, `Azure Wiki`) for related docs, **share clickable links/paths so the user can inspect them first**, and **ask whether to add them** — **DO NOT add any document to the planner description or task context unless the user explicitly says to**.
+   - Confirm the preview, create the ticket in the planner **assigned to the user** in initial `To Do` / open status (**do NOT move it to `In Progress` automatically**), and **ask if the user wants to start working on that task now** before continuing to Step 1.
+
 ### Step 1 — Session Check, Dashboard Prompt, Resume Check & Upfront Isolated Worktree
 
 1. Read `config/providers.yaml`, `config/repos.yaml`, and `config/execution.yaml`, then run:
