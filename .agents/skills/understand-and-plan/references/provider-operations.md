@@ -6,11 +6,11 @@ Skills use **logical operations** so the workflow stays identical regardless of 
 
 | Logical Operation | Jira (`jira`) | Azure Boards (`azure-boards`) | GitHub Issues (`github-issues`) |
 |---|---|---|---|
-| **Fetch task & epic** | Atlassian MCP: read issue by key (`project_key`), parent/epic field, description, comments, `updated` timestamp | Azure DevOps MCP / `az boards work-item show --id <id>` (+ parent relation) | GitHub MCP / `gh issue view <num> --json title,body,comments,labels,updatedAt` |
+| **Fetch task, owner & comments** | Atlassian MCP: read issue by key (`project_key`), reporter/creator/assignee, parent/epic, description, comments, `updated` timestamp | Azure DevOps MCP / `az boards work-item show --id <id>` (read `System.CreatedBy` / `System.AssignedTo`, parent relation, discussion comments) | GitHub MCP / `gh issue view <num> --json title,body,author,assignees,comments,labels,updatedAt` |
 | **Fetch linked issues** | Read `issuelinks` and fetch linked keys | Read work-item relations (`System.LinkTypes.*`) | Parse cross-references / linked issues from body & timeline |
-| **Post clarification comment** | Add comment to Jira issue | `az boards work-item update` / MCP add comment | GitHub MCP / `gh issue comment <num>` |
-| **Transition to `on_hold`** | Transition issue to `issue_tracker.statuses.on_hold` | Update work item state to `issue_tracker.statuses.on_hold` | Add label matching `issue_tracker.statuses.on_hold` (e.g. `blocked`) |
-| **Assign to PM / PO** | Update Jira `assignee` field | Update `System.AssignedTo` | Update issue assignee (`gh issue edit --add-assignee`) |
+| **Transition to `in_progress`** | Transition Jira issue to `issue_tracker.statuses.in_progress` when starting, resuming from blocked, or addressing PR feedback | Update work item state to `issue_tracker.statuses.in_progress` | Apply label / project status matching `issue_tracker.statuses.in_progress` (and remove `on_hold` label if present) |
+| **Post missing-info comment & tag owner/PM** | Atlassian MCP: add comment mentioning the task owner/reporter/PM (Atlassian account mention / `@name`) with numbered questions | Azure DevOps MCP / `az boards work-item update`: add discussion comment mentioning `@<owner>` with numbered questions | GitHub MCP / `gh issue comment <num>`: post comment tagging `@<username>` with numbered questions |
+| **Transition to `on_hold` (`Blocked` / `Waiting`)** | Transition Jira issue to `issue_tracker.statuses.on_hold` (e.g. `Blocked` / `Waiting` / `On Hold`) and assign to PM/PO if appropriate | Update work item state to `issue_tracker.statuses.on_hold` (e.g. `Blocked` / `Waiting`) | Apply label matching `issue_tracker.statuses.on_hold` (e.g. `blocked` / `waiting-for-info`) |
 
 ## Documentation Operations
 

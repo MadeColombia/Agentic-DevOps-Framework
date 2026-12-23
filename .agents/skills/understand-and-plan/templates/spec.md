@@ -1,9 +1,14 @@
 ---
 task_id: ""
 title: ""
+task_stage: PLANNING # PLANNING | WAITING_FOR_INFO | AWAITING_GATE_1 | IN_DEVELOPMENT | DELIVERING | COMPLETED
+tracker_status: ""
+tagged_owner: ""
+blocking_questions: []
 repo: ""
 base_branch: ""
 branch_name: ""
+worktree_path: ""
 approval_gate_1: PENDING # PENDING | APPROVED
 approved_by: ""
 approved_at: ""
@@ -52,3 +57,11 @@ approved_at: ""
 
 ## Risks & Open Notes
 -
+
+## Blocking Questions & Tracker Thread *(when `task_stage: WAITING_FOR_INFO`)*
+- **Tracker Status Set To**:
+- **Task Owner / PM Tagged**:
+- **Tracker Comment Link / Timestamp**:
+- **Questions Waiting on Answer**:
+  1.
+- **Answer / Resolution Recorded**:

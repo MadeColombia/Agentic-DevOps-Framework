@@ -22,5 +22,7 @@ fi
 "$PYTHON" "$ROOT_DIR/tests/test_setup_state.py"
 "$PYTHON" "$ROOT_DIR/tests/test_uninstall_workspace.py"
 "$PYTHON" "$ROOT_DIR/tests/test_orchestration_repos.py"
+"$PYTHON" "$ROOT_DIR/tests/test_task_session.py"
+"$PYTHON" "$ROOT_DIR/tests/test_prune_specs.py"
 "$PYTHON" "$ROOT_DIR/tests/test_dashboard.py"
 exec "$PYTHON" "$ROOT_DIR/tests/test_provision_python.py"

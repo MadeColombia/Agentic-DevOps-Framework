@@ -91,12 +91,24 @@ def parse_remote_url(raw_url: str) -> dict:
     return {"host": "", "org": "", "project": ""}
 
 
+def adaptive_context_dirs(repo: Path) -> dict:
+    """Adapt to an existing docs folder (reusing its specs subfolder if present), or fall back to context/."""
+    existing_docs = next((name for name in DOCS_CANDIDATES if (repo / name).is_dir()), "")
+    context_dir = existing_docs or "context"
+    specs_dir = f"{context_dir}/specs"
+    return {
+        "docs_dir": existing_docs,
+        "context_dir": context_dir,
+        "specs_dir": specs_dir,
+    }
+
+
 def remote_and_docs_metadata(repo: Path) -> dict:
     """Inspect origin remote metadata and conventional docs directories without exposing credentials."""
     remote = git(repo, "remote", "get-url", "origin")
     parsed = parse_remote_url(remote.stdout if remote.returncode == 0 else "")
-    docs_dir = next((name for name in DOCS_CANDIDATES if (repo / name).is_dir()), "")
-    return {**parsed, "docs_dir": docs_dir}
+    dirs = adaptive_context_dirs(repo)
+    return {**parsed, "docs_dir": dirs["docs_dir"], "context_dir": dirs["context_dir"], "specs_dir": dirs["specs_dir"]}
 
 
 def commands(repo: Path) -> dict:
@@ -156,11 +168,14 @@ def main() -> int:
         if args.print_remote_meta:
             print(json.dumps(remote_and_docs_metadata(repo), indent=2))
             return 0
+        dirs = adaptive_context_dirs(repo)
         entry = {
             "name": repo.name,
             "path": args.display_path if args.display_path is not None else str(args.repo_path),
             "default_branch": default_branch(repo),
             "branch_pattern": DEFAULT_BRANCH_PATTERN,
+            "context_dir": dirs["context_dir"],
+            "specs_dir": dirs["specs_dir"],
             "pr_template": next((name for name in PR_TEMPLATES if (repo / name).is_file()), ""),
             "commands": commands(repo),
         }

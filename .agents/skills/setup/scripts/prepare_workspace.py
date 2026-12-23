@@ -142,8 +142,8 @@ def ignored_content(existing: bytes, layout: str, paths: list) -> bytes:
     else:
         existing_block = ""
     entries = [
-        "context/",
         ".adf/",
+        ".adf/context/",
         ".adf/venv/",
         ".adf/managed-files.json",
         ".adf/setup-state.json",
@@ -337,7 +337,7 @@ def make_plan(workspace: Path, plugin: Path, layout: str, runtimes: tuple, refre
                 if line not in ("", IGNORE_BEGIN, IGNORE_END)
             ],
         })
-    directories = [Path("context"), Path("docs") / "specs"]
+    directories = [Path(".adf") / "context"]
     if layout == "inside":
         directories.append(Path("workspace"))
     candidates = set()
@@ -477,8 +477,9 @@ def verify_prepared(workspace: Path, plan: dict) -> None:
         if not path.is_file():
             raise ValueError(f"runtime discovery file is missing: {path}")
     ignore = check_path(workspace, ignore_file(workspace, plan["layout"]))
-    if not ignore.is_file() or "context/" not in ignore.read_text(encoding="utf-8").splitlines():
-        raise ValueError(f"workspace context ignore entry is missing: {ignore}")
+    ignore_lines = ignore.read_text(encoding="utf-8").splitlines() if ignore.is_file() else []
+    if not ignore.is_file() or (".adf/" not in ignore_lines and ".adf/context/" not in ignore_lines):
+        raise ValueError(f"workspace .adf ignore entry is missing: {ignore}")
 
 
 def main() -> int:

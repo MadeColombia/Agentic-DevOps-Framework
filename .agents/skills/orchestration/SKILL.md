@@ -1,50 +1,61 @@
 ---
 name: orchestration
-description: Optional coordinator that chains understand-and-plan, develop-and-validate, and deliver across one or more registered repos while resuming state from context/.
+description: Primary task router and multi-repo coordinator that manages task-switch/parallel worktree orchestration, dashboard startup prompts, planner roadmap transitions, and seamless chaining across understand-and-plan, develop-and-validate, and deliver.
 ---
 
-# orchestration (Optional End-to-End & Multi-Repo Coordinator)
+# orchestration (Task Lifecycle, Task-Switch & Multi-Repo Coordinator)
 
-Use this skill when starting or resuming a full task flow from a single task ID (e.g., `"work on US-201"`), or when a task spans multiple repositories registered in `config/repos.yaml`.
+Use this skill whenever starting, resuming, or switching tasks (e.g., `"work on US-201"`), or when a task spans multiple repositories registered in `config/repos.yaml`.
 
 ## Hard Rules
 
-- **Never bypass phase gates**: `orchestration` routes between skills; it never skips the readiness check, Approval Gate 1 (`gate-check.sh gate1`), evidence validation (`check-evidence.sh`), or Approval Gate 2 (`gate-check.sh gate2`).
-- **Always resume from `context/tasks/<task-id>/` first** so a new session picks up cleanly without redoing completed phases.
-- **Never duplicate phase procedures** — delegate the actual work to `setup`, `understand-and-plan`, `develop-and-validate`, and `deliver`.
+- **Never bypass phase gates**: `orchestration` chains phases seamlessly; it never skips the readiness check, Approval Gate 1 (`scripts/gate-check.sh gate1`), evidence validation (`.agents/skills/develop-and-validate/scripts/check-evidence.sh`), or Approval Gate 2 (`scripts/gate-check.sh gate2`).
+- **Zero duplicate specs, branches, or worktrees**: Always inspect and activate tasks via `.agents/skills/understand-and-plan/scripts/task_session.py` so every `<task-id>` reuses its single local working folder (`.adf/context/tasks/<task-id>/spec.md`), Conventional Branch, and isolated Git worktree.
+- **Ask before switching away from an active unfinished task**: Never silently abandon or overwrite another active task.
+- **Keep the planner & `spec.md` synchronized with the roadmap**: Move the issue tracker status (`in_progress`, `on_hold` / `Blocked` / `Waiting`, `ready_for_review`) and `spec.md` `task_stage` together at every transition.
 
 ## Procedure
 
-### Step 1 — Verify Workspace & Inspect Saved Task State
+### Step 1 — Check Workspace, Dashboard & Task-Switch Guard
 
-1. Confirm `config/repos.yaml`, `config/providers.yaml`, `config/execution.yaml`, and `config/evidence.yaml` are configured. If the workspace is not yet configured, invoke `setup` first.
-2. Check `context/tasks/<task-id>/progress.md` and `context/tasks/<task-id>/context.md` to determine where to start or resume:
+1. Confirm `config/repos.yaml`, `config/providers.yaml`, `config/execution.yaml`, and `config/evidence.yaml` are configured. If not, invoke `setup` first.
+2. Run the session pre-check using the workspace's `.adf/venv` Python:
+   ```text
+   <workspace>/.adf/venv/bin/python .agents/skills/understand-and-plan/scripts/task_session.py status --workspace <workspace> --task <task-id>
+   ```
+3. **Offer Web Dashboard once (only if `"dashboard_running": false`)**:
+   - Ask the user once at task kickoff: *"Would you like to open the live Web Dashboard in your browser while we work on `<task-id>`?"*
+   - If **Yes**: start `.agents/skills/dashboard/scripts/serve.py --workspace <workspace> --open` in the background (with `--port 0` if `8765` is busy), share the local URL, and continue immediately.
+   - If **No** (or already running): continue without asking again during the rest of the task.
+4. **Handle Task-Switch Orchestration (when `"action": "switch_confirmation_required"`)**:
+   - Another unfinished task (`<active-id>`) is currently active. Checkpoint `<active-id>`'s `task_stage` in its `spec.md` and ask the user how to proceed:
+     1. **Park `<active-id>` & Switch Focus to `<task-id>`** — Keeps `<active-id>`'s `spec.md` and isolated worktree intact on disk, activates `<task-id>` (`task_session.py activate ... --confirm-switch`), switches into `<task-id>`'s isolated worktree & branch, and routes `<task-id>`.
+     2. **Run `<task-id>` in Parallel via a Subagent** *(when the runtime supports subagents)* — Keeps `<active-id>` as your primary active task while activating `<task-id>` (`task_session.py activate ... --parallel`) in its own isolated worktree and `.adf/context/tasks/<task-id>/` folder. Any parallel subagent must still **stop for user approval** at missing-info questions, Approval Gate 1, and Approval Gate 2.
+     3. **Stay on `<active-id>`** — Cancel the switch without changing any files, branches, worktrees, or planner statuses.
 
-| Saved State | Next Action |
+### Step 2 — Route From `spec.md` Stage & Chain Skills Continuously
+
+Inspect `target_task.task_stage` (plus `context.md` / `progress.md`) and chain automatically across skills without stalling between phases:
+
+| Saved Task Stage | Action |
 |---|---|
-| No `context.md` or `readiness: PENDING` | Invoke `understand-and-plan` |
-| `readiness: ON_HOLD` | Check tracker for new PM/PO answers; if still unanswered, report blocker and stop. If answered, resume `understand-and-plan`. |
-| `readiness: READY` & `approval_gate_1: PENDING` | Resume `understand-and-plan` at Step 5/6 (spec & Approval Gate 1). |
-| `approval_gate_1: APPROVED` & `current_phase: develop-and-validate` | Invoke `develop-and-validate`. |
-| `current_phase: deliver` (evidence passes) | Invoke `deliver`. |
-| `current_phase: completed` with PR review comments | Invoke `deliver` at Step 6 (PR Review Feedback Loop). |
+| New task or `PLANNING` | Invoke `understand-and-plan` (moves planner to `in_progress`, creates/reuses branch + isolated worktree + single `spec.md`, gathers context, checks outcome-changing readiness). |
+| `WAITING_FOR_INFO` (`ON_HOLD`) | Invoke `understand-and-plan` Step 1b: check planner comments for answers to `blocking_questions` in `spec.md`. If answered (or user provides the decision), move planner back to `in_progress`, update `spec.md`, and continue to Gate 1; otherwise remind the user it is still waiting and ask if they already know how to proceed. |
+| `AWAITING_GATE_1` (`approval_gate_1: PENDING`) | Present `spec.md` for **Approval Gate 1**. The moment the user approves, mark Gate 1 `APPROVED` and **immediately continue into `develop-and-validate`** in the same turn. |
+| `IN_DEVELOPMENT` (`approval_gate_1: APPROVED`) | Invoke `develop-and-validate` inside the task's isolated worktree (autonomous fix loop up to `fix_loop.max_attempts`, context alignment check, local commits, evidence gate). Once `check-evidence.sh` passes, **immediately continue into `deliver`**. |
+| `DELIVERING` (`current_phase: deliver`) | Invoke `deliver` (context & 9-point doc review, spec promotion, **Approval Gate 2**, push, PR creation, planner → `ready_for_review`, final summary including all autonomous fixes). |
+| `COMPLETED` with new PR review comments | Move planner back to `in_progress` and `spec.md` `task_stage: IN_DEVELOPMENT`, then invoke `deliver` Step 6 (PR Review Feedback Loop) inside the existing worktree. |
 
-### Step 2 — Chain Phases with Explicit Stops
-
-Run each phase in order and **always stop for user input** at:
-1. Missing information / assumptions / `ON HOLD` (`understand-and-plan`).
-2. **Approval Gate 1** (`understand-and-plan` → before any code edits).
-3. **User testing** or **fix-loop retry limit** (`develop-and-validate`).
-4. **Approval Gate 2** (`deliver` → before opening any PR).
+Always **stop for user input** only at:
+1. Task-switch confirmation (when another task is active).
+2. Outcome-changing missing information (`understand-and-plan`).
+3. **Approval Gate 1** (`understand-and-plan` → before any product code edits).
+4. Required **manual user testing** or reaching `fix_loop.max_attempts` (`5` by default — asking whether to bypass the limit and keep fixing).
+5. **Approval Gate 2** (`deliver` → before pushing or opening the PR).
 
 ### Step 3 — Multi-Repo Task Coordination
 
 When a single task spans two or more repos listed in `config/repos.yaml`:
-1. Use `.agents/skills/orchestration/repos.sh` to inspect and keep repos aligned:
-   - `repos.sh list` — verify all target repos exist.
-   - `repos.sh status` — check current branches and dirty trees before branching.
-   - `repos.sh pull` — safely fast-forward clean default branches before creating task branches.
-   - `repos.sh sync-settings` — keep `.claude/settings.json` `permissions.additionalDirectories` including every repo in `config/repos.yaml` (existing entries are preserved, never removed).
-2. In `understand-and-plan`: write **one shared `context.md`** and **one `spec.md`** detailing impacted files, branch names, and test commands per repo, and get a single **Approval Gate 1**.
-3. In `develop-and-validate`: create one task branch (or worktree) per affected repo using each repo's `branch_pattern`, run each repo's configured lint/test/build commands, and map all repo results into `progress.md`.
-4. In `deliver`: run the 9-point documentation check across all affected repos, present all PR previews together for **Approval Gate 2**, open linked PRs (cross-referencing each sibling PR URL in the PR descriptions), and post **one consolidated delivery update** to the issue tracker listing every repo's branch, commit SHA, and PR URL.
+1. Use `.agents/skills/orchestration/repos.sh` to inspect and align repos (`list`, `status`, `pull`, `sync-settings`).
+2. Create one Conventional Branch and isolated Git worktree per affected repo, tracked through **one shared `context.md`**, **one `spec.md`**, and **one `progress.md`**.
+3. Run each repo's validation commands, present all PR previews together at **Approval Gate 2**, cross-link sibling PR URLs, and post **one consolidated delivery update** to the planner.

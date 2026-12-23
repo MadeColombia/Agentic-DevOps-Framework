@@ -409,8 +409,9 @@ def build_uninstall_plan(workspace: Path, keep_runtimes: Tuple[str, ...]) -> Tup
             continue
         delete_hooks.append({"path": hook_str, "before": digest(raw_hook)})
 
-    # Framework-owned runtime trees (.adf and local gitignored context)
-    for tree_name in (".adf", "context"):
+    # Framework-owned runtime state tree (.adf, including .adf/context).
+    # Never delete top-level context/ or docs/, which belong to uploaded repository docs/specs.
+    for tree_name in (".adf",):
         tree_path = check_within(workspace, Path(tree_name))
         if tree_path.exists() and tree_path.is_dir():
             delete_trees.append(tree_name)

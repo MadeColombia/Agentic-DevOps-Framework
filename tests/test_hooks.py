@@ -41,7 +41,7 @@ class HookTests(unittest.TestCase):
         python.parent.mkdir(parents=True)
         python.write_bytes(f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" "$@"\n'.encode("utf-8"))
         python.chmod(0o755)
-        task = self.workspace / "context" / "tasks" / "US-201"
+        task = self.workspace / ".adf" / "context" / "tasks" / "US-201"
         task.mkdir(parents=True)
         (task / "context.md").write_text("---\nreadiness: READY\n---\n", encoding="utf-8")
         (task / "spec.md").write_text(
@@ -193,7 +193,7 @@ class HookTests(unittest.TestCase):
                 py_shim.write_bytes(f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" "$@"\n'.encode("utf-8"))
                 py_shim.chmod(0o755)
 
-                task = ws / "context" / "tasks" / "US-300"
+                task = ws / ".adf" / "context" / "tasks" / "US-300"
                 task.mkdir(parents=True)
                 (task / "context.md").write_text("---\nreadiness: READY\n---\n", encoding="utf-8")
                 (task / "spec.md").write_text(

@@ -18,9 +18,9 @@ Review `git diff <base-branch>...HEAD` against each category:
 | 8 | **Developer instructions** | Changed local setup, test commands, scripts, or conventions? | `README.md`, `CONTRIBUTING.md`, `AGENTS.md` |
 | 9 | **Operational procedures** | New logs, metrics, alerts, dashboards, or troubleshooting steps? | Ops runbooks, on-call playbooks |
 
-## Spec Promotion (`context/` → `docs/specs/`)
+## Adaptive Spec Upload & 6-Month Retention Cleanup (`.adf/context/` → `<repo>/<specs_dir>/`)
 
 When `specs.promote_on_deliver: true` in `config/execution.yaml`:
-1. Copy `context/tasks/<task-id>/spec.md` to `<specs.directory>/<task-id>-<slug>.md`.
-2. Ensure no local secrets, temporary paths, or `PENDING` gate warnings remain in the promoted spec.
-3. Commit the promoted spec alongside the task changes so reviewers see the approved design right inside the PR, and link it in the issue tracker update.
+1. **Adaptive folder selection**: If the product repo already has a docs folder (`docs/`, `documentation/`, or `repos.yaml` `context_dir`), reuse it (`<docs>/repo-context.md` + `<docs>/specs/<task-id>.md`, reusing `specs/` if already present). Only create `<repo>/context/` + `<repo>/context/specs/` when the repo has no existing docs folder.
+2. **Publish completed spec (`scripts/prune_specs.py`)**: Publish `.adf/context/tasks/<task-id>/spec.md` into `<worktree>/<specs_dir>/<task-id>.md` with `task_stage: COMPLETED` and `completed_at` (stripping local machine paths and temporary gate/blocking notes).
+3. **6-month retention cleanup (`specs.retention_days`, default `180`)**: Delete any `COMPLETED` specs in `<worktree>/<specs_dir>/` older than `retention_days` via `git rm`. Do **not** save any archive file in the repo — instead, post the generated summary as a comment on the Pull Request once opened.

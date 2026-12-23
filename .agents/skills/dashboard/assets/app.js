@@ -284,7 +284,7 @@ function briefSection(state) {
       limits.gate1_required ? chip("ok", "Gate 1: Plan approval") : null,
       limits.gate2_required ? chip("ok", "Gate 2: PR approval") : null,
       limits.protect_default_branch ? chip("ok", "Protected default branch") : null,
-      chip("info", "Fix budget: " + (limits.fix_loop_max_attempts || 3) + " tries")
+      chip("info", "Fix budget: " + (limits.fix_loop_max_attempts || 5) + " tries")
     )
   );
 

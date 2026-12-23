@@ -56,10 +56,13 @@ class UninstallWorkspaceTests(unittest.TestCase):
         )
         self.prepare.apply_plan(self.workspace, plan, desired)
 
-        # Create promoted project spec & task context
+        # Create uploaded project spec/context & local .adf/context task state
+        (self.workspace / "docs" / "specs").mkdir(parents=True, exist_ok=True)
         (self.workspace / "docs" / "specs" / "US-100-login.md").write_text("# Promoted Spec\n", encoding="utf-8")
-        (self.workspace / "context" / "tasks" / "US-100").mkdir(parents=True)
-        (self.workspace / "context" / "tasks" / "US-100" / "context.md").write_text("local task\n", encoding="utf-8")
+        (self.workspace / "context").mkdir(parents=True, exist_ok=True)
+        (self.workspace / "context" / "repo-context.md").write_text("# Uploaded Repo Context\n", encoding="utf-8")
+        (self.workspace / ".adf" / "context" / "tasks" / "US-100").mkdir(parents=True, exist_ok=True)
+        (self.workspace / ".adf" / "context" / "tasks" / "US-100" / "context.md").write_text("local task\n", encoding="utf-8")
 
     def test_surgical_uninstall_preserves_project_files_and_edits_shared_configs(self):
         """Remove framework files/entries while keeping custom MCPs, settings, ignores, and project code."""
@@ -98,10 +101,11 @@ class UninstallWorkspaceTests(unittest.TestCase):
         plan, edited = self.uninstall.build_uninstall_plan(self.workspace, ())
         self.uninstall.execute_uninstall(self.workspace, plan, edited)
 
-        # Project files & promoted specs are 100% preserved
+        # Project files, uploaded repo context & uploaded specs are 100% preserved
         self.assertTrue((self.workspace / "src" / "main.py").is_file())
         self.assertTrue((self.workspace / "docs" / "guide.md").is_file())
         self.assertTrue((self.workspace / "docs" / "specs" / "US-100-login.md").is_file())
+        self.assertTrue((self.workspace / "context" / "repo-context.md").is_file())
         self.assertTrue((self.workspace / ".vscode" / "settings.json").is_file())
         self.assertEqual((self.workspace / "requirements.txt").read_text(encoding="utf-8"), "fastapi==0.115.0\n")
 
@@ -120,8 +124,8 @@ class UninstallWorkspaceTests(unittest.TestCase):
         self.assertIn("*.log", exclude_after)
         self.assertNotIn("BEGIN Agentic DevOps Framework", exclude_after)
 
-        # Pure framework artifacts & hooks are completely gone
-        for removed in ("CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md", "config", "scripts", ".adf", "context"):
+        # Pure framework artifacts & hooks are completely gone (including .adf/context)
+        for removed in ("CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md", "config", "scripts", ".adf"):
             self.assertFalse((self.workspace / removed).exists(), removed)
         self.assertFalse((self.workspace / ".git" / "hooks" / "pre-commit").exists())
         self.assertFalse((self.workspace / ".git" / "hooks" / "pre-push").exists())

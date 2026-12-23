@@ -131,7 +131,9 @@ class PrepareWorkspaceTests(unittest.TestCase):
                 prepare_workspace.apply_plan(workspace, plan, desired)
                 self.assertTrue((workspace / ".agents" / "skills" / "setup" / "SKILL.md").is_file())
                 self.assertTrue((workspace / "scripts" / "gate-check.sh").is_file())
-                self.assertTrue((workspace / "docs" / "specs").is_dir())
+                self.assertTrue((workspace / ".adf" / "context").is_dir())
+                self.assertFalse((workspace / "docs" / "specs").exists())
+                self.assertFalse((workspace / "context").exists())
                 self.assertEqual((workspace / "workspace").exists(), layout == "inside")
                 self.assertEqual((workspace / ".claude" / "skills" / "setup" / "SKILL.md").exists(), "claude-code" in runtimes)
                 self.assertEqual((workspace / ".github" / "copilot-instructions.md").exists(), "github-copilot" in runtimes)
@@ -144,7 +146,8 @@ class PrepareWorkspaceTests(unittest.TestCase):
                             self.assertFalse(prepare_workspace.is_link(copy))
                             self.assertEqual(copy.read_bytes(), source.read_bytes())
                 ignore = workspace / (".git/info/exclude" if layout in ("single-repo", "custom") else ".gitignore")
-                self.assertIn("context/", ignore.read_text(encoding="utf-8"))
+                self.assertIn(".adf/context/", ignore.read_text(encoding="utf-8"))
+                self.assertNotIn("context/", ignore.read_text(encoding="utf-8").splitlines())
                 self.assertIn(f'layout: "{layout}"', (workspace / "config" / "repos.yaml").read_text(encoding="utf-8"))
 
     def test_prepared_layouts_pass_local_verification_and_keep_git_clean(self):
@@ -164,7 +167,7 @@ class PrepareWorkspaceTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 ignored = subprocess.run(
-                    ["git", "-C", str(workspace), "check-ignore", "-q", "context/tasks/x/progress.md"],
+                    ["git", "-C", str(workspace), "check-ignore", "-q", ".adf/context/tasks/x/progress.md"],
                     check=False,
                 )
                 self.assertEqual(ignored.returncode, 0)

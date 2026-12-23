@@ -34,8 +34,13 @@ class Framework:
         self.gates = self.root / "scripts" / "gate_checks.py"
         if not self.gates.is_file():
             raise HookBlocked(f"could not locate {self.gates}; run setup or set ADF_FRAMEWORK_DIR")
-        self.context = Path(os.environ.get("ADF_CONTEXT_DIR") or self.root / "context")
         self.config = Path(os.environ.get("ADF_CONFIG_DIR") or self.root / "config")
+        if os.environ.get("ADF_CONTEXT_DIR"):
+            self.context = Path(os.environ["ADF_CONTEXT_DIR"])
+        else:
+            adf_ctx = self.root / ".adf" / "context"
+            legacy_ctx = self.root / "context"
+            self.context = legacy_ctx if (not adf_ctx.exists() and (legacy_ctx / "tasks").is_dir()) else adf_ctx
 
     def gate(self, mode, *args):
         """Run one gate and raise when it does not approve the action."""
@@ -136,7 +141,12 @@ def claude_pre_tool_use(framework):
             elif os.environ.get("ADF_REQUIRE_GATE2") == "1":
                 raise HookBlocked("set ADF_TASK_ID or work on a task branch with approved Gate 2")
     elif tool in ("Edit", "Write", "MultiEdit"):
-        if path.startswith(("context/", "docs/")) or "/context/" in path or "/docs/" in path:
+        if (
+            path.startswith((".adf/context/", "context/", "docs/"))
+            or "/.adf/context/" in path
+            or "/context/" in path
+            or "/docs/" in path
+        ):
             return
         task = detect_task(current_branch())
         if task and (os.environ.get("ADF_TASK_ID") or (framework.context / "tasks" / task).is_dir()):

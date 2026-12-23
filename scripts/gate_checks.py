@@ -61,11 +61,21 @@ def check_evidence(config: Path, context: Path, task_id: str, execution: dict) -
         raise ValueError("progress.md evidence must be a mapping")
     missing = [item for item in required if evidence.get(item) is not True]
     if missing:
-        max_attempts = setting(execution, "fix_loop", "max_attempts", 3)
+        max_attempts = setting(execution, "fix_loop", "max_attempts", 5)
         attempts = progress.get("fix_attempts", 0)
         if type(attempts) is not int or type(max_attempts) is not int or max_attempts < 1:
             raise ValueError("fix attempts and max attempts must be valid integers")
-        escalation = "; retry limit reached, escalate to a human" if attempts >= max_attempts else ""
+        bypassed = progress.get("fix_loop_bypassed", False)
+        if not isinstance(bypassed, bool):
+            raise ValueError("fix_loop_bypassed must be a boolean")
+        bypass_approver = progress.get("fix_loop_bypass_approved_by", "")
+        if bypassed and (not isinstance(bypass_approver, str) or not bypass_approver.strip()):
+            raise ValueError("fix_loop_bypassed requires a nonempty fix_loop_bypass_approved_by")
+        escalation = (
+            "; retry limit reached, escalate to a human"
+            if attempts >= max_attempts and not bypassed
+            else ""
+        )
         raise ValueError(f"required evidence missing: {', '.join(missing)}{escalation}")
     print(f"EVIDENCE CHECK PASS: task {task_id} satisfies all required evidence.")
 
@@ -106,16 +116,36 @@ def check_branch(config: Path, execution: dict, branch: str, default_branch: str
     print(f'GATE PASS (branch): branch "{branch}" is allowed.')
 
 
+def resolve_default_context_dir(config_dir: Path) -> Path:
+    """Resolve the workspace's configured local context directory (default .adf/context)."""
+    explicit = os.environ.get("ADF_CONTEXT_DIR")
+    if explicit:
+        return Path(explicit)
+    exec_file = config_dir / "execution.yaml"
+    if exec_file.is_file():
+        try:
+            cfg = load_mapping(exec_file)
+            ctx = cfg.get("context") if isinstance(cfg.get("context"), dict) else {}
+            rel = ctx.get("directory")
+            if isinstance(rel, str) and rel.strip() and not Path(rel).is_absolute() and ".." not in Path(rel).parts:
+                return ROOT / rel.strip()
+        except (OSError, ValueError, yaml.YAMLError):
+            pass
+    return ROOT / ".adf" / "context"
+
+
 def main() -> int:
     """Run the requested gate and fail closed on invalid input."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("branch", "gate1", "gate2", "evidence"))
     parser.add_argument("task_id", nargs="?")
-    parser.add_argument("--context-dir", type=Path, default=Path(os.environ.get("ADF_CONTEXT_DIR", ROOT / "context")))
+    parser.add_argument("--context-dir", type=Path, default=None)
     parser.add_argument("--config-dir", type=Path, default=Path(os.environ.get("ADF_CONFIG_DIR", ROOT / "config")))
     parser.add_argument("--branch", default="")
     parser.add_argument("--default-branch", default=os.environ.get("ADF_DEFAULT_BRANCH", ""))
     args = parser.parse_args()
+    if args.context_dir is None:
+        args.context_dir = resolve_default_context_dir(args.config_dir)
     try:
         execution = load_mapping(args.config_dir / "execution.yaml")
         if args.mode == "branch":
@@ -132,6 +162,8 @@ def main() -> int:
             spec = load_mapping(task_file(args.context_dir, args.task_id, "spec.md"), frontmatter=True)
             if context.get("readiness") != "READY":
                 raise ValueError("context.md readiness must be READY")
+            if spec.get("task_stage") in ("WAITING_FOR_INFO", "BLOCKED"):
+                raise ValueError("spec.md task_stage is still waiting for missing information")
             approver = require_approval(spec, "approval_gate_1", "approved_by")
             print(f"GATE 1 PASS: task {args.task_id} is READY and plan is APPROVED by {approver}.")
         else:

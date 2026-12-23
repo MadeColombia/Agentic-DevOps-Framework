@@ -245,14 +245,15 @@ def fix_log_rows(body: str) -> int:
 def derive_stage(facts: Dict[str, Any]) -> Dict[str, Any]:
     """Map saved task facts to a pipeline stage, a status, and who must act next."""
     phase = facts["phase"]
-    if phase == "completed":
+    task_stage = facts.get("task_stage", "")
+    if phase == "completed" or task_stage == "COMPLETED":
         return {"stage": "delivered", "status": "done", "label": "Delivered", "waiting_on": "none", "kind": ""}
-    if facts["readiness"] == "ON_HOLD" or phase == "on-hold":
+    if facts["readiness"] == "ON_HOLD" or phase == "on-hold" or task_stage in ("WAITING_FOR_INFO", "BLOCKED"):
         return {"stage": "plan", "status": "on_hold", "waiting_on": "pm", "kind": "on_hold",
                 "label": "ON HOLD - waiting for answers from the PM / Product Owner"}
-    if not facts["has_context"]:
+    if not facts["has_context"] and not facts["has_spec"]:
         return {"stage": "plan", "status": "not_started", "label": "Not started", "waiting_on": "none", "kind": ""}
-    if facts["readiness"] != "READY":
+    if not facts["has_context"] or facts["readiness"] != "READY":
         return {"stage": "plan", "status": "in_progress", "waiting_on": "none", "kind": "",
                 "label": "Gathering context / readiness check"}
     if not facts["gate1_approved"]:
@@ -261,15 +262,15 @@ def derive_stage(facts: Dict[str, Any]) -> Dict[str, Any]:
                     "label": "Awaiting Approval Gate 1 (review the plan)"}
         return {"stage": "plan", "status": "in_progress", "waiting_on": "none", "kind": "",
                 "label": "Drafting the implementation spec"}
-    if phase == "deliver":
+    if phase == "deliver" or task_stage == "DELIVERING":
         if not facts["gate2_approved"]:
             return {"stage": "gate2", "status": "waiting_you", "waiting_on": "you", "kind": "approval",
                     "label": "Awaiting Approval Gate 2 (review the PR preview)"}
         return {"stage": "gate2", "status": "in_progress", "waiting_on": "none", "kind": "",
                 "label": "Gate 2 approved - opening the PR and updating the tracker"}
-    if facts["fix_attempts"] >= facts["max_attempts"]:
+    if facts["fix_attempts"] >= facts["max_attempts"] and not facts.get("fix_loop_bypassed"):
         return {"stage": "develop", "status": "blocked", "waiting_on": "you", "kind": "blocked",
-                "label": "Fix-loop limit reached (%d/%d) - needs your guidance"
+                "label": "Fix-loop limit reached (%d/%d) - ask to bypass or guide"
                          % (facts["fix_attempts"], facts["max_attempts"])}
     if facts["testing_required"] and facts["testing_status"] == "PENDING":
         return {"stage": "develop", "status": "waiting_you", "waiting_on": "you", "kind": "testing",
@@ -432,8 +433,11 @@ def build_task(task_dir: Path, name: str, required: List[str], optional: List[st
     gate1_approved = "APPROVED" in (gate1_spec, gate1_prog)
     gate2_approved = prog_fm.get("approval_gate_2") == "APPROVED"
     phase = str(prog_fm.get("current_phase") or "")
+    task_stage = str(spec_fm.get("task_stage") or "")
+    bypassed = prog_fm.get("fix_loop_bypassed") is True
     facts = {
         "phase": phase,
+        "task_stage": task_stage,
         "readiness": str(ctx_fm.get("readiness") or ""),
         "has_context": ctx["exists"] and not ctx["error"],
         "has_spec": spec["exists"] and not spec["error"],
@@ -441,6 +445,7 @@ def build_task(task_dir: Path, name: str, required: List[str], optional: List[st
         "gate2_approved": gate2_approved,
         "fix_attempts": attempts,
         "max_attempts": max_attempts,
+        "fix_loop_bypassed": bypassed,
         "testing_required": prog_fm.get("user_testing_required") is True,
         "testing_status": str(prog_fm.get("user_testing_status") or ""),
     }
@@ -477,7 +482,11 @@ def build_task(task_dir: Path, name: str, required: List[str], optional: List[st
 
     mtimes = [doc["mtime"] for doc in (ctx, spec, prog) if doc["mtime"]]
     last_activity = max(mtimes).isoformat() if mtimes else ""
-    questions = open_questions(ctx["body"]) if state["status"] == "on_hold" else []
+    spec_questions = [
+        str(q).strip() for q in (spec_fm.get("blocking_questions") or [])
+        if isinstance(q, str) and str(q).strip()
+    ] if isinstance(spec_fm.get("blocking_questions"), list) else []
+    questions = (spec_questions or open_questions(ctx["body"])) if state["status"] == "on_hold" else []
     road_node, next_action, suggested_prompt = derive_road_and_guidance(
         name, facts, state, missing
     )
@@ -488,7 +497,10 @@ def build_task(task_dir: Path, name: str, required: List[str], optional: List[st
         "repo": str(prog_fm.get("repo") or ctx_fm.get("repo") or spec_fm.get("repo") or ""),
         "branch": branch,
         "base_branch": str(spec_fm.get("base_branch") or ""),
-        "worktree_path": str(prog_fm.get("worktree_path") or ""),
+        "worktree_path": str(prog_fm.get("worktree_path") or spec_fm.get("worktree_path") or ""),
+        "tracker_status": str(spec_fm.get("tracker_status") or ""),
+        "tagged_owner": str(spec_fm.get("tagged_owner") or ""),
+        "task_stage": task_stage,
         "tracker_url": safe_url(ctx_fm.get("tracker_url")),
         "pr_url": pr_url,
         "head_commit_sha": str(prog_fm.get("head_commit_sha") or ""),
@@ -509,6 +521,7 @@ def build_task(task_dir: Path, name: str, required: List[str], optional: List[st
                   "at": str(prog_fm.get("gate_2_approved_at") or "")},
         "user_testing": {"required": facts["testing_required"], "status": facts["testing_status"]},
         "fix_loop": {"attempts": attempts, "max": max_attempts,
+                     "bypassed": bypassed,
                      "total": prog_fm.get("total_fix_attempts") if isinstance(prog_fm.get("total_fix_attempts"), int) else attempts,
                      "log_rows": fix_log_rows(prog["body"])},
         "evidence": {"required": required_view, "optional": optional_view, "missing": missing},
@@ -763,12 +776,16 @@ def collect(workspace: Path, now: Optional[datetime] = None) -> Dict[str, Any]:
 
     loop = execution.get("fix_loop") if isinstance(execution.get("fix_loop"), dict) else {}
     max_attempts = loop.get("max_attempts")
-    max_attempts = max_attempts if isinstance(max_attempts, int) and not isinstance(max_attempts, bool) and max_attempts > 0 else 3
+    max_attempts = max_attempts if isinstance(max_attempts, int) and not isinstance(max_attempts, bool) and max_attempts > 0 else 5
     context_cfg = execution.get("context") if isinstance(execution.get("context"), dict) else {}
     context_dir = context_cfg.get("directory")
     if not (isinstance(context_dir, str) and context_dir.strip()
             and not Path(context_dir).is_absolute() and ".." not in Path(context_dir).parts):
-        context_dir = "context"
+        context_dir = (
+            "context"
+            if not (workspace / ".adf" / "context").exists() and (workspace / "context" / "tasks").is_dir()
+            else ".adf/context"
+        )
     required = string_list(evidence_cfg.get("required"))
     optional = string_list(evidence_cfg.get("optional"))
 
@@ -837,12 +854,22 @@ def collect(workspace: Path, now: Optional[datetime] = None) -> Dict[str, Any]:
     except OSError:
         resolved_ws = str(workspace.absolute())
 
+    try:
+        active_session = read_json_file(safe_path(workspace, Path(context_dir) / "active-task.json")) or {}
+    except ValueError:
+        active_session = {}
+
     state = {
         "generated_at": now.isoformat(),
         "read_only": True,
         "workspace_name": workspace.name or Path(resolved_ws).name,
         "workspace_path": resolved_ws,
         "stale_after_days": STALE_DAYS,
+        "active_session": {
+            "active_task": str(active_session.get("active_task") or ""),
+            "parked_tasks": string_list(active_session.get("parked_tasks")),
+            "parallel_tasks": string_list(active_session.get("parallel_tasks")),
+        },
         "tools": {
             "issue_tracker": str(issue.get("type") or ""),
             "project_key": str(issue.get("project_key") or ""),

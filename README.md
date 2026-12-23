@@ -27,7 +27,7 @@ Before running setup, decide how you want the framework arranged relative to you
 
 | Layout | How It Works | Open Your Editor In | How Git Stays Clean | Best For |
 |---|---|---|---|---|
-| **`inside`** *(Layout A)* | Product repos are cloned inside `<framework-workspace>/workspace/<repo>`. | The framework workspace root | `.gitignore` ignores `workspace/`, `context/`, and `.adf/` | Multi-repo stories managed from one self-contained coordinator folder |
+| **`inside`** *(Layout A)* | Product repos are cloned inside `<framework-workspace>/workspace/<repo>`. | The framework workspace root | `.gitignore` ignores `workspace/` and `.adf/` (including `.adf/context/`) | Multi-repo stories managed from one self-contained coordinator folder |
 | **`alongside`** *(Layout B)* | The framework coordinator folder sits beside existing sibling repos (`../repo-a`, `../repo-b`). | The framework workspace root | `.gitignore` in the coordinator folder *(product repos untouched)* | Teams that already keep sibling repos checked out side by side |
 | **`single-repo`** *(Layout C)* | Framework entrypoints live directly inside one existing product repo root. | That product repository | `.git/info/exclude` hides framework files from `git status` without altering the repo's `.gitignore` | Single-repository projects where developers open the repo directly |
 | **`custom`** | Any nonstandard folder arrangement you confirm during setup. | Your chosen target folder | `.git/info/exclude` if the target has a `.git` directory, otherwise `.gitignore` | Monorepos or custom directory layouts that don't fit A, B, or C |
@@ -38,12 +38,12 @@ Before running setup, decide how you want the framework arranged relative to you
 # Layout A: inside                     # Layout B: alongside                  # Layout C: single-repo
 my-devops-workspace/                   parent-folder/                         my-product-repo/
 ├── AGENTS.md / CLAUDE.md              ├── devops-workspace/  <-- open here   ├── src/
-├── .agents/skills/                    │   ├── AGENTS.md / CLAUDE.md          ├── AGENTS.md / CLAUDE.md
-├── config/*.yaml                      │   ├── .agents/skills/                ├── .agents/skills/        (excluded via
-├── context/          (gitignored)     │   └── config/*.yaml                  ├── config/*.yaml           .git/info/exclude)
-└── workspace/        (gitignored)     ├── service-api/                       └── context/
-    ├── service-api/                   └── web-frontend/
-    └── web-frontend/
+├── .agents/skills/                    │   ├── AGENTS.md / CLAUDE.md          ├── docs/ (or context/)   (uploaded repo
+├── config/*.yaml                      │   ├── .agents/skills/                │   ├── repo-context.md    context & specs)
+├── .adf/context/     (gitignored)     │   ├── config/*.yaml                  │   └── specs/
+└── workspace/        (gitignored)     │   └── .adf/context/  (gitignored)    ├── AGENTS.md / CLAUDE.md (excluded via
+    ├── service-api/                   ├── service-api/                       ├── .agents/skills/        .git/info/exclude)
+    └── web-frontend/                  └── web-frontend/                      └── .adf/context/
 ```
 
 > **Sibling access in Claude Code (`alongside` / `custom`)**: When product repositories live outside the workspace root, setup asks for explicit permission before adding registered sibling paths to `permissions.additionalDirectories` in `.claude/settings.json`.
@@ -214,23 +214,29 @@ When MCPs connect in `Q12`, setup fetches your projects and documentation spaces
 
 ## Daily Usage Workflow
 
-Once setup reports **`framework ready`**, you don't need to invoke helper scripts manually — the phase skills and hooks enforce the workflow automatically.
+Once setup reports **`framework ready`**, you don't need to invoke helper scripts manually — **`orchestration`** routes across all phases seamlessly while keeping your planner, branch/worktree, and context aligned.
 
 Example working on ticket **`US-201`**:
 
-1. **Start a task**:
-   > *"Use `orchestration` (or `understand-and-plan`) to work on US-201."*
+1. **Start, Resume, or Switch Tasks (`orchestration`)**:
+   > *"Use `orchestration` to work on US-201."*
+   - Offers once to open the live **Web Dashboard** if it isn't already running.
+   - **Zero duplicates & task-switch guard**: Re-running `US-201` always resumes its single `.adf/context/tasks/US-201/spec.md` and worktree. If another unfinished task is currently active, asks whether to **(1) Park & Switch**, **(2) Run in Parallel via Subagent**, or **(3) Stay**.
 2. **Phase 2 — `understand-and-plan`**:
-   - Gathers ticket, linked issue, and documentation context into `context/tasks/US-201/context.md`.
-   - **Readiness gate**: If critical requirements are missing, asks you to clarify (or posts questions to the issue tracker and places the task **`ON HOLD`**).
-   - Drafts the technical implementation plan in `context/tasks/US-201/spec.md` and **stops at Approval Gate 1** — no code changes are allowed until you approve.
+   - Moves the planner ticket to **`In Progress`**, fetches the latest `origin/main` (unless you specify `--base-branch`), and creates an upfront [Conventional Branch](https://conventionalbranch.org/) (`feature/US-201`, `bugfix/US-201`, etc.) + **isolated Git worktree** (`<repo>/.claude/worktrees/US-201`).
+   - Reads the ticket, Epic, linked issues, configured docs, and the repo's uploaded `<docs-or-context>/repo-context.md` into `.adf/context/tasks/US-201/context.md`.
+   - **Outcome-only readiness gate**: Flags missing info **only** if it changes the functional/technical outcome. When waiting on answers, updates `spec.md` (`WAITING_FOR_INFO`), comments on the planner **tagging the task owner/PM**, and sets the planner to **`Blocked` / `Waiting`** (verifying answers automatically on resume before switching back to `In Progress`).
+   - Completes `.adf/context/tasks/US-201/spec.md` and **stops at Approval Gate 1** — approving Gate 1 immediately chains into `develop-and-validate`.
 3. **Phase 3 — `develop-and-validate`**:
-   - Creates a task branch/worktree following `config/repos.yaml`, implements changes and tests, runs configured lint/test/build checks, pauses for manual user testing if needed, loops on root-cause fixes up to `fix_loop.max_attempts`, and validates `context/tasks/US-201/progress.md` against `config/evidence.yaml`.
+   - Enters the task's isolated worktree, implements `spec.md` and tests, and runs configured `lint` / `test` / `build` checks.
+   - **Autonomous 5-attempt fix loop + user bypass**: Fixes failures **autonomously up to `5` attempts** (logging root causes in `progress.md`). If `5/5` is reached, asks whether to bypass the limit (`fix_loop_bypassed: true`) and keep fixing.
+   - Verifies alignment with `context.md`, creates clean local Conventional Commits, pauses for manual user testing only when required, passes `check-evidence.sh`, and chains straight into `deliver`.
 4. **Phase 4 — `deliver`**:
-   - Runs a **9-point documentation impact review**, promotes the approved spec to `docs/specs/` when enabled, and **stops at Approval Gate 2** with the full PR preview and evidence summary.
-   - After your approval, opens the PR and updates the issue tracker with branch, commit SHA, PR link, test results, and evidence.
+   - Updates `<repo>/<docs-or-context>/repo-context.md` (adapting to existing `docs/` or `context/`), runs the **9-point documentation review**, publishes the finished spec into `<repo>/<docs-or-context>/specs/US-201.md`, and deletes `COMPLETED` specs older than **6 months (`180` days)** (`prune_specs.py`).
+   - **Stops at Approval Gate 2** with the full PR preview, evidence summary, and a report of **every autonomous/bypassed fix** applied during development.
+   - After your approval, pushes the branch, opens the PR (posting a PR comment if >6-month-old specs were cleaned up), posts the delivery summary to the planner, and moves the ticket to **`Ready for Review`**.
 5. **PR Review Feedback Loop**:
-   - When reviewers leave comments, prompt: *"Use `deliver` to address PR review comments on US-201"* to cycle cleanly back through validation and Gate 2.
+   - When reviewers leave comments, prompt: *"Address PR review comments on US-201"* — moves the planner back to `In Progress`, re-enters the existing isolated worktree, validates fixes, passes Gate 2, pushes follow-up commits, and moves the planner back to `Ready for Review`.
 
 ---
 
@@ -277,16 +283,16 @@ At any point during development, you can inspect the live state of all tasks, ap
 │   ├── payload/                     # Generated standalone assets copied during workspace prep
 │   └── skills/                      # Core skills (authored source of truth)
 │       ├── setup/                   # Phase 1: workspace prep, interview, MCP render, verify
-│       ├── understand-and-plan/     # Phase 2: context, readiness/ON HOLD, spec, Gate 1
-│       ├── develop-and-validate/    # Phase 3: branch/worktree, code, fix loop, evidence check
-│       ├── deliver/                 # Phase 4: 9-point doc review, Gate 2, PR, tracker, feedback
-│       ├── orchestration/           # Optional end-to-end & multi-repo coordinator (repos.sh)
+│       ├── understand-and-plan/     # Phase 2: task_session.py, worktree, readiness, spec, Gate 1
+│       ├── develop-and-validate/    # Phase 3: code, 5-try autonomous fix loop, evidence check
+│       ├── deliver/                 # Phase 4: context/doc review, prune_specs.py, Gate 2, PR
+│       ├── orchestration/           # Task router, task-switch/parallel guard, multi-repo (repos.sh)
 │       └── dashboard/               # Read-only local web & CLI status dashboard (serve.py)
 ├── .claude/settings.json            # Default Claude Code deny/ask safety rules
 ├── config/                          # Generic config schemas (repos, providers, execution, evidence)
 ├── scripts/                         # gate-check.sh, Python gate/YAML helpers, hooks/adf_hooks.py
 ├── docs/                            # ROADMAP.md, ADRs (docs/decisions/), specs (docs/specs/)
-├── context/                         # Local, gitignored task context & validation evidence
+├── .adf/context/                    # Local, gitignored in-flight task state (created on setup)
 └── tests/                           # Automated shell & Python self-tests
 ```
 

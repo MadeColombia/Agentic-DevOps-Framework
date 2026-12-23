@@ -154,8 +154,8 @@ def verify(workspace: Path, config_dir: Path) -> int:
 
     if git_check(workspace, "rev-parse", "--git-dir"):
         checks.check(
-            git_check(workspace, "check-ignore", "-q", "context/test.md"),
-            "context/ is ignored by Git (.gitignore or .git/info/exclude)",
+            git_check(workspace, "check-ignore", "-q", ".adf/context/test.md"),
+            ".adf/context/ is ignored by Git (.gitignore or .git/info/exclude)",
         )
     else:
         print("  NOTE: workspace is not a Git repository; skipping git check-ignore.")

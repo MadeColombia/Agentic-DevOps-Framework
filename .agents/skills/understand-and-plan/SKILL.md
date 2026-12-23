@@ -1,91 +1,97 @@
 ---
 name: understand-and-plan
-description: Gather task context from tracker/docs/repos, run the readiness gate (handling assumptions or putting the task ON HOLD), produce the implementation spec, and stop for Approval Gate 1 before any code edits.
+description: Initialize or resume a deduplicated task session (moving planner to In Progress and creating an upfront Conventional Branch + isolated worktree), gather context, filter strictly for outcome-changing missing info (tracking waiting questions in spec.md and tagging the task owner), and pass Approval Gate 1 into development.
 ---
 
 # understand-and-plan (Phase 2 — Understand and Plan)
 
-Use this skill when starting work on a task (e.g., `"work on US-201"`), refreshing saved task context, or preparing an implementation plan before coding.
+Use this skill when starting or resuming work on a task (e.g., `"work on US-201"`), checking answers on a blocked/waiting task, or preparing the implementation plan in `spec.md`.
 
 ## Hard Rules
 
-- **Never edit product code or create commits** during this skill. Only write inside `context/tasks/<task-id>/`.
-- **Never write `spec.md` until `context.md` has `readiness: READY`.** If critical information is missing, follow the Readiness / `ON HOLD` path instead of guessing.
-- **Stop at Approval Gate 1**: never hand off to `develop-and-validate` until the user explicitly approves the plan and `scripts/gate-check.sh gate1 <task-id>` exits `0`.
+- **Never edit product code or create commits** during this skill. Creating/entering the isolated task branch & worktree at kickoff is required, but product files stay untouched until Approval Gate 1 passes (`scripts/gate-check.sh gate1 <task-id>`).
+- **One task = one working `spec.md`, one branch, one worktree**: In-flight working files live inside gitignored `.adf/context/tasks/<task-id>/` (`context.md`, `spec.md`, `progress.md`), while shared repo context lives inside each registered repo's uploaded `<context_dir>/` (e.g. `docs/` if the repo already has docs, or `context/` if not). Always use `scripts/task_session.py` so re-running a task updates `.adf/context/tasks/<task-id>/spec.md` in place and reuses its existing branch and worktree.
+- **Ask before switching tasks**: If `scripts/task_session.py status` reports `"switch_confirmation_required"`, pause and follow the 3-option Task-Switch prompt (`Park & Switch`, `Run in Parallel`, or `Stay`) before mutating anything.
+- **Only block on outcome-changing missing info**: Never flag minor internal details, naming, or repo-standard choices that do not alter the functional/technical outcome.
+- **Keep `spec.md` and the planner synchronized**: Whenever the task moves between `In Progress` and `Blocked` / `Waiting`, update both the planner ticket and `spec.md` (`task_stage` + `tracker_status`).
 - Keep all tool calls **provider-neutral** by consulting `config/providers.yaml` and `references/provider-operations.md`.
 
 ## Procedure
 
-### Step 1 — Load Config & Reuse Existing Context
+### Step 1 — Session Check, Dashboard Prompt, Resume Check & Upfront Isolated Worktree
 
-1. Read `config/providers.yaml`, `config/repos.yaml`, and `config/execution.yaml`.
-2. Check whether `context/tasks/<task-id>/context.md` already exists:
-   - If it exists, read it first. Compare `tracker_updated_at` and `base_commit_sha` against the current tracker/repo state and **refresh only what changed** instead of re-fetching everything blindly.
+1. Read `config/providers.yaml`, `config/repos.yaml`, and `config/execution.yaml`, then run:
+   ```text
+   <workspace>/.adf/venv/bin/python .agents/skills/understand-and-plan/scripts/task_session.py status --workspace <workspace> --task <task-id>
+   ```
+   - If `"action": "switch_confirmation_required"`, stop and confirm with the user (`Park & Switch`, `Parallel Subagent`, or `Stay` — see `orchestration`).
+   - If `"dashboard_running": false` (and not already asked in this turn), ask once if the user wants to open the live Web Dashboard (`.agents/skills/dashboard/scripts/serve.py --workspace <workspace> --open` in background). Never ask at the end of `setup`.
+2. **Fetch the ticket** (and latest comments) from the configured `issue_tracker` (`references/provider-operations.md`).
+3. ** Step 1b — If resuming a waiting/blocked task (`target_task.task_stage == "WAITING_FOR_INFO"` or `readiness == "ON_HOLD"`)**:
+   - Inspect `spec.md` (`blocking_questions`, `tagged_owner`, and `## Blocking Questions & Tracker Thread`) against the ticket's latest comments:
+     - **If the question has been answered in the planner**:
+       1. Summarize the answer clearly for the user.
+       2. Transition the planner ticket **back to `issue_tracker.statuses.in_progress`**.
+       3. Update `spec.md` (`scripts/task_session.py set-stage --workspace <workspace> --task <task-id> --stage PLANNING --clear-questions --tracker-status "<in_progress>"`, recording the answer in `## Blocking Questions & Tracker Thread`) and update `context.md` (`readiness: READY`), then proceed to Step 5.
+     - **If the question is still NOT answered in the planner**:
+       1. Remind the user that the question on `<task-id>` (tagged to `<tagged_owner>`) is still waiting for a reply in the planner, and **ask whether they already know what to do / want to provide the answer now, or keep waiting**.
+       2. **If the user knows how to proceed**: transition the planner ticket **back to `issue_tracker.statuses.in_progress`**, record the user's resolution in `spec.md` (`task_stage: PLANNING`, clear blocking questions) and `context.md` (`readiness: READY`), and continue to Step 5.
+       3. **If still waiting**: leave both the planner ticket and `spec.md` in `WAITING_FOR_INFO` and **STOP**.
+4. **If starting or resuming an active unblocked task**:
+   - Transition the planner ticket to **`issue_tracker.statuses.in_progress`** (if not already in that status).
+   - Pick the [Conventional Branch](https://conventionalbranch.org/) prefix matching the ticket kind (`feature` for stories/enhancements, `bugfix` for bugs, `hotfix` for urgent prod fixes, `release`, or `chore` — defaulting to `feature`).
+   - Activate the deduplicated task session, branch, isolated worktree, and single `spec.md` — always branching from the repository's `default_branch` (`main`, after fetching the latest `origin/main` automatically) **unless the user explicitly tells you to branch from a different base branch** (in which case pass `--base-branch <branch>`):
+     ```text
+     <workspace>/.adf/venv/bin/python .agents/skills/understand-and-plan/scripts/task_session.py activate --workspace <workspace> --task <task-id> --repo <repo-name> --prefix <prefix> --title "<ticket-title>" --tracker-status "<in_progress>"
+     ```
+     *(Add `--base-branch <branch>` only if the user requested a non-default base branch; add `--confirm-switch` or `--parallel` only after explicit user confirmation when switching tasks.)*
 
 ### Step 2 — Gather Context
 
 Using the logical operations in `references/provider-operations.md` for the configured `issue_tracker` and `docs` providers:
-1. Fetch the primary **story/task** and its parent **epic** (if any).
+1. Fetch the primary **story/task** (including reporter / owner / PM metadata) and its parent **epic** (if any).
 2. Fetch **linked issues** (blockers, dependencies, related tickets).
-3. Search every selected, authorized **documentation** source (Confluence pages, Azure Wiki, or repo docs) for architecture, business rules, and constraints. Use `docs.sources` when present and nonempty; otherwise use the legacy single `docs.type` and `docs.space_key`. If both forms have values or a source is invalid, report the conflict and stop before contacting providers. Report an unavailable or unauthorized source explicitly; never claim it was searched or silently omit it.
+3. Search every selected, authorized **documentation** source (Confluence pages, Azure Wiki, or repo docs) **plus the target repo's uploaded `<context_dir>/` (`repo-context.md` and existing docs)** for architecture, business rules, and constraints. Do **not** scan every historical file in `<specs_dir>/` — read `repo-context.md` and only explicitly linked task specs so AI context stays lean. Use `docs.sources` when present and nonempty; otherwise use the legacy single `docs.type` and `docs.space_key`. If both forms have values or a source is invalid, report the conflict and stop before contacting providers. Report an unavailable or unauthorized source explicitly; never claim it was searched or silently omit it.
 4. Include **meeting transcripts** if provided by the user *(optional)*.
+   - If `.adf/context/tasks/<task-id>/context.md` already exists, compare `tracker_updated_at` and `base_commit_sha` and refresh only what changed.
 
-### Step 3 — Analyze & Summarize
+### Step 3 — Analyze & Summarize (`.adf/context/tasks/<task-id>/context.md`)
 
-1. Synthesize:
-   - Functional and technical requirements.
-   - Explicit **Acceptance Criteria (Definition of Done)**.
-   - Business and technical context.
-   - Dependencies (internal/external services, tickets, or multiple repos).
-   - High-level summary of what needs to change.
-2. Write or update `context/tasks/<task-id>/context.md` using `templates/context.md`, keeping `readiness: PENDING` until Step 4 passes.
+1. Synthesize functional & technical requirements, explicit **Acceptance Criteria (Definition of Done)**, business/technical context, dependencies, and high-level change summary.
+2. Write or update `.adf/context/tasks/<task-id>/context.md` using `templates/context.md`.
 
-### Step 4 — Readiness Gate (`Is the task ready?`)
+### Step 4 — Readiness Gate (`Does any missing info actually change the outcome?`)
 
-Consult `references/readiness-and-on-hold.md` and evaluate whether all necessary information is available to plan safely:
+Consult `references/readiness-and-on-hold.md` and evaluate strictly whether any **outcome-changing** requirement is missing:
+- **Do NOT flag** internal code layout, helper/test naming, formatting, or standard repo conventions that do not change user-facing behavior, contracts, or security.
+- **If outcome-changing information IS missing**:
+  1. Record what is missing, why it changes the outcome, and specific concrete question(s) in `context.md`.
+  2. Present the gap(s) to the user and ask whether they want to answer/approve explicit assumptions now, or wait for the task owner/PM in the planner:
+     - **Path A — Answered by user / approved assumptions**:
+       - Record the approved assumption(s) in `context.md`, set `readiness: READY`, and proceed to Step 5.
+     - **Path B — User confirms waiting on planner answer (`Blocked` / `Waiting`)**:
+       - Identify the task owner / reporter / PM from the ticket (confirming with the user if unclear).
+       - Post a comment on the planner ticket with the specific missing-info question(s), **tagging/mentioning the task owner/PM** (`@owner`) so they are notified to reply.
+       - Transition the planner ticket status to **Blocked** or **Waiting** (`issue_tracker.statuses.on_hold` from `config/providers.yaml`).
+       - Update the existing `spec.md` in place via `scripts/task_session.py set-stage --workspace <workspace> --task <task-id> --stage WAITING_FOR_INFO --tracker-status "<on_hold>" --tagged-owner "<owner>" --question "<question>"` and fill `## Blocking Questions & Tracker Thread` in `spec.md`.
+       - Fill **On Hold Record** in `context.md` with `readiness: ON_HOLD`, set `current_phase: on-hold` in `progress.md` (if present), and **STOP**.
+- **If no outcome-changing information is missing**: set `readiness: READY` in `context.md` and proceed to Step 5.
 
-- **If information is missing or ambiguous**:
-  1. Fill the **Missing Information & Readiness Check** section of `context.md`:
-     - State clearly what is missing.
-     - Explain why it matters.
-     - Identify what cannot safely be assumed.
-     - Propose specific, concrete questions.
-  2. Present the gaps and questions to the user and ask if they can answer or approve explicit assumptions:
-     - **Path A — Covered by user input / explicit assumptions**:
-       - Explain each proposed assumption clearly.
-       - Record assumptions in `context.md` **only after explicit user approval**, along with any extra user context.
-       - Re-summarize affected sections of `context.md`, set `readiness: READY`, and proceed to Step 5.
-     - **Path B — Missing information NOT covered (`ON HOLD`)**:
-       - Post the clarifying questions as a comment on the issue tracker task.
-       - Transition the task status to `issue_tracker.statuses.on_hold` from `config/providers.yaml`.
-       - Assign the task to the PM / Product Owner (confirming assignee with the user if unknown).
-       - Fill the **On Hold Record** in `context.md`, set `readiness: ON_HOLD`, set `current_phase: on-hold` in `progress.md` (if present), and **STOP**.
+### Step 5 — Complete the Single Implementation Spec (`spec.md`)
 
-- **If all required information is present**: set `readiness: READY` in `context.md` and proceed to Step 5.
+1. Inspect the target repository inside its isolated worktree (`worktree_path` from `spec.md`): repo instructions (`AGENTS.md`, `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`), PR template, configured `install` / `lint` / `test` / `build` commands, and relevant source/test files.
+2. Update the **existing** `.adf/context/tasks/<task-id>/spec.md` (using `templates/spec.md` sections — never creating a second spec file), setting `task_stage: AWAITING_GATE_1` and keeping `approval_gate_1: PENDING`.
 
-### Step 5 — Prepare Development (`spec.md`)
+### Step 6 — Approval Gate 1 & Automatic Continuation Into `develop-and-validate`
 
-1. Identify the target repository (or repositories) from `config/repos.yaml`.
-2. Inspect each target repo:
-   - Repo instructions (`AGENTS.md`, `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`).
-   - Branch naming convention (`branch_pattern` in `config/repos.yaml`, following [Conventional Branch](https://conventionalbranch.org/) prefixes such as `feature/<task-id>`, `bugfix/<task-id>`, `hotfix/<task-id>`, `release/<task-id>`, or `chore/<task-id>`, defaulting to `feature/<task-id>`).
-   - Existing PR template (`pr_template`).
-   - Configured `install`, `lint`, `test`, and `build` commands.
-   - Relevant source files and existing tests.
-3. Draft `context/tasks/<task-id>/spec.md` using `templates/spec.md`, keeping `approval_gate_1: PENDING`.
-
-### Step 6 — Approval Gate 1 (`USER APPROVAL`)
-
-1. Present the plan clearly to the user covering all required fields:
-   - **What** is going to change
-   - **Why** it needs to change
-   - **Proposed implementation**
-   - **Impacted components / files**
+1. Present the plan clearly to the user:
+   - **What** is going to change and **Why**
+   - **Proposed implementation** and **Impacted components / files**
    - **Testing approach** (automated checks + whether manual user testing is required)
-   - **Proposed branch name** (and worktree path if `git.use_worktrees: true`)
-2. Ask the user for explicit approval. **STOP and wait.**
-   - If the user requests changes, update `spec.md` and re-present for approval.
-3. Only after explicit user approval:
-   - Update `spec.md` frontmatter: `approval_gate_1: APPROVED`, `approved_by: "<user>"`, `approved_at: "<ISO-8601 UTC>"`.
-   - Create (or update) `context/tasks/<task-id>/progress.md` from `.agents/skills/develop-and-validate/templates/progress.md` with `approval_gate_1: APPROVED`, `user_testing_required`, `current_phase: develop-and-validate`, and a Gate 1 row in **Approval & Audit Log**.
-   - Run `scripts/gate-check.sh gate1 <task-id>` to confirm Gate 1 passes before handing off to `develop-and-validate`.
+   - **Active branch & isolated worktree path** (already prepared)
+2. Ask for explicit approval. **STOP and wait.** (If edits are requested, update `spec.md` in place and re-present.)
+3. As soon as the user approves:
+   - Update `spec.md`: `approval_gate_1: APPROVED`, `approved_by: "<user>"`, `approved_at: "<ISO-8601 UTC>"`, `task_stage: IN_DEVELOPMENT`.
+   - Create or update `.adf/context/tasks/<task-id>/progress.md` from `.agents/skills/develop-and-validate/templates/progress.md` (`approval_gate_1: APPROVED`, `repo`, `branch`, `worktree_path`, `user_testing_required`, `current_phase: develop-and-validate`, and Gate 1 row in **Approval & Audit Log**).
+   - Run `scripts/gate-check.sh gate1 <task-id>` to confirm Gate 1 passes.
+   - **Immediately continue into `develop-and-validate`** in the same turn without waiting for another prompt.

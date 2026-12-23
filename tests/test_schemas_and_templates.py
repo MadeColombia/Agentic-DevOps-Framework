@@ -55,8 +55,8 @@ class SchemaAndTemplateTests(unittest.TestCase):
         self.assertIsInstance(execution["specs"]["promote_on_deliver"], bool)
         self.assertIsInstance(execution["specs"]["directory"], str)
         self.assertTrue(execution["specs"]["directory"])
-        self.assertIsInstance(execution["context"]["directory"], str)
-        self.assertTrue(execution["context"]["directory"])
+        self.assertEqual(execution["specs"]["retention_days"], 180)
+        self.assertEqual(execution["context"]["directory"], ".adf/context")
 
     def test_repository_configuration(self):
         """Validate supported layouts and registered repository entries."""

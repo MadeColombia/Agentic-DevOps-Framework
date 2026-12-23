@@ -92,6 +92,8 @@ class DetectRepoTests(unittest.TestCase):
         entry = yaml.safe_load(result.stdout)[0]
         self.assertEqual(entry["commands"]["test"], "pytest")
         self.assertEqual(entry["commands"]["lint"], "ruff check .")
+        self.assertEqual(entry["context_dir"], "context")
+        self.assertEqual(entry["specs_dir"], "context/specs")
 
     def test_conventional_branch_default_and_remote_metadata_detection(self):
         """Default to Conventional Branch feature/{task_id} and extract secret-free remote org/docs metadata."""
@@ -104,6 +106,8 @@ class DetectRepoTests(unittest.TestCase):
         self.assertEqual(yaml_res.returncode, 0, yaml_res.stderr)
         entry = yaml.safe_load(yaml_res.stdout)[0]
         self.assertEqual(entry["branch_pattern"], "feature/{task_id}")
+        self.assertEqual(entry["context_dir"], "docs")
+        self.assertEqual(entry["specs_dir"], "docs/specs")
 
         meta_res = subprocess.run(
             [sys.executable, str(PYTHON_DETECTOR), str(self.repo), "--print-remote-meta"],
@@ -112,7 +116,10 @@ class DetectRepoTests(unittest.TestCase):
         self.assertEqual(meta_res.returncode, 0, meta_res.stderr)
         self.assertNotIn("ghp_faketoken", meta_res.stdout)
         meta = json.loads(meta_res.stdout)
-        self.assertEqual(meta, {"host": "github", "org": "MadeColombia", "project": "demo-service", "docs_dir": "docs"})
+        self.assertEqual(meta, {
+            "host": "github", "org": "MadeColombia", "project": "demo-service",
+            "docs_dir": "docs", "context_dir": "docs", "specs_dir": "docs/specs",
+        })
 
         subprocess.run(
             ["git", "-C", str(self.repo), "remote", "set-url", "origin", "https://dev.azure.com/contoso/Web%20Portal/_git/payments"],
@@ -125,7 +132,10 @@ class DetectRepoTests(unittest.TestCase):
         self.assertEqual(ado_res.returncode, 0, ado_res.stderr)
         self.assertEqual(
             json.loads(ado_res.stdout),
-            {"host": "azure-devops", "org": "contoso", "project": "Web Portal", "docs_dir": "docs"},
+            {
+                "host": "azure-devops", "org": "contoso", "project": "Web Portal",
+                "docs_dir": "docs", "context_dir": "docs", "specs_dir": "docs/specs",
+            },
         )
 
 

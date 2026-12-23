@@ -5,6 +5,9 @@ branch: ""
 worktree_path: ""
 current_phase: understand-and-plan # understand-and-plan | develop-and-validate | deliver | completed | on-hold
 fix_attempts: 0
+total_fix_attempts: 0
+fix_loop_bypassed: false
+fix_loop_bypass_approved_by: ""
 user_testing_required: false
 user_testing_status: NOT_REQUIRED # NOT_REQUIRED | PENDING | PASSED | FAILED
 approval_gate_1: PENDING # PENDING | APPROVED
@@ -53,11 +56,14 @@ optional_evidence:
 - **Observed Result**:
 
 ## Fix Loop Log
-<!-- Stop and ask for human help if fix_attempts reaches fix_loop.max_attempts in config/execution.yaml. -->
+<!-- Agent fixes failures autonomously up to fix_loop.max_attempts (default 5). When reached, ask the user whether to bypass (fix_loop_bypassed: true). Always include all autonomous fixes in the final task summary. -->
 
-| Attempt | Failure Observed | Root Cause | Approved Adjustment | Re-test Result |
+| Attempt | Failure Observed | Root Cause | Autonomous / Approved Fix Applied | Re-test Result |
 |---|---|---|---|---|
 | | | | | |
+
+## Context & Spec Alignment Check
+- **Changes aligned with `context.md` & `spec.md`?**: Yes / Updated *(note any substantial discoveries or adjustments synced back into `context.md` / `spec.md`)*
 
 ## Known Limitations & Unvalidated Items
 -

@@ -61,11 +61,13 @@ class GateTests(unittest.TestCase):
         )
 
     def test_gate1_requires_ready_approved_and_named(self):
-        """Gate 1 permits only a ready task with an attributed approval."""
+        """Gate 1 permits only a ready task with an attributed approval and unblocked spec."""
         self.assertEqual(self.run_gate("gate1", "ADF-1").returncode, 0)
         self.write_task("context.md", "readiness: ON_HOLD")
         self.assertNotEqual(self.run_gate("gate1", "ADF-1").returncode, 0)
         self.write_task("context.md", "readiness: READY")
+        self.write_task("spec.md", 'task_stage: WAITING_FOR_INFO\napproval_gate_1: APPROVED\napproved_by: "alice"')
+        self.assertNotEqual(self.run_gate("gate1", "ADF-1").returncode, 0)
         self.write_task("spec.md", 'approval_gate_1: APPROVED\napproved_by: ""')
         self.assertNotEqual(self.run_gate("gate1", "ADF-1").returncode, 0)
 
@@ -85,16 +87,16 @@ class GateTests(unittest.TestCase):
         progress.write_text(valid, encoding="utf-8")
         self.assertEqual(self.run_gate("evidence", "ADF-1").returncode, 0)
 
-    def test_retry_limit_escalates_at_three_attempts(self):
-        """Report escalation at three attempts, including the default policy."""
+    def test_retry_limit_escalates_and_supports_user_approved_bypass(self):
+        """Report escalation at configured max (3) or default max (5), unless bypassed by user."""
         execution = self.config / "execution.yaml"
         original = execution.read_text(encoding="utf-8")
-        for policy in (
-            original,
-            original.replace("fix_loop:\n  max_attempts: 3\n", ""),
+        for policy, expected_max in (
+            (original, 3),
+            (original.replace("fix_loop:\n  max_attempts: 3\n", ""), 5),
         ):
             execution.write_text(policy, encoding="utf-8")
-            for attempts in (2, 3):
+            for attempts in (expected_max - 1, expected_max):
                 with self.subTest(policy=policy, attempts=attempts):
                     self.write_task(
                         "progress.md",
@@ -104,7 +106,29 @@ class GateTests(unittest.TestCase):
                     )
                     result = self.run_gate("evidence", "ADF-1")
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertEqual("retry limit reached" in result.stderr, attempts == 3)
+                    self.assertEqual("retry limit reached" in result.stderr, attempts == expected_max)
+
+        # Bypassed with named approver suppresses retry-limit escalation while still requiring evidence
+        self.write_task(
+            "progress.md",
+            'approval_gate_1: APPROVED\nfix_attempts: 7\nfix_loop_bypassed: true\n'
+            'fix_loop_bypass_approved_by: "alice"\nuser_testing_required: false\nevidence:\n'
+            "  tests_passed: false\n  lint_passed: true",
+        )
+        bypassed_res = self.run_gate("evidence", "ADF-1")
+        self.assertNotEqual(bypassed_res.returncode, 0)
+        self.assertNotIn("retry limit reached", bypassed_res.stderr)
+
+        # Bypassed without named approver is rejected
+        self.write_task(
+            "progress.md",
+            'approval_gate_1: APPROVED\nfix_attempts: 7\nfix_loop_bypassed: true\n'
+            'fix_loop_bypass_approved_by: ""\nuser_testing_required: false\nevidence:\n'
+            "  tests_passed: false\n  lint_passed: true",
+        )
+        unattributed_res = self.run_gate("evidence", "ADF-1")
+        self.assertNotEqual(unattributed_res.returncode, 0)
+        self.assertIn("fix_loop_bypass_approved_by", unattributed_res.stderr)
 
     def test_invalid_policy_and_paths_fail_closed(self):
         """Reject ambiguous policy, wrong boolean types, and path traversal."""

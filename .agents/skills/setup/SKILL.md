@@ -141,7 +141,7 @@ Save `project_selected` via `setup_state.py`.
 - Auto-populate `git.org` from the connected GitHub / Azure DevOps MCP or `detect_repo.py --print-remote-meta` (never ask for `git.org` unless neither MCP nor a Git remote exists). Save documentation sources in `docs.sources` (`[{type, space_key}]`) with legacy `docs.type` and `docs.space_key` empty (preserving an existing legacy single-source form if unchanged; use `docs.type: none` with empty `space_key` and empty `docs.sources` when `None` was chosen; never populate both forms). Write `config/providers.yaml` and save `docs_space_selected` via `setup_state.py`.
 
 ### `Q15` — Confirm Execution & Gate Policies (`config/execution.yaml`)
-Show a concise summary of the safety defaults (`approvals.plan_before_code: true`, `approvals.before_pr: true`, `deploy.automatic: false`, `git.protect_default_branch: true`, `fix_loop.max_attempts: 3`) and ask to **Keep defaults *(Recommended)*** or customize. Save `policies_configured` via `setup_state.py`.
+Show a concise summary of the safety defaults (`approvals.plan_before_code: true`, `approvals.before_pr: true`, `deploy.automatic: false`, `git.protect_default_branch: true`, `fix_loop.max_attempts: 5`) and ask to **Keep defaults *(Recommended)*** or customize. Save `policies_configured` via `setup_state.py`.
 
 ### `Q16` — Confirm Validation Evidence (`config/evidence.yaml`) & Final Verification
 1. Show the `required` (`tests_passed`, `lint_passed`, `build_passed`, `acceptance_criteria_verified`) and `optional` evidence items in `config/evidence.yaml` and ask to **Keep defaults *(Recommended)*** or customize.
