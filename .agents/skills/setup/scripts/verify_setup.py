@@ -166,6 +166,18 @@ def verify(workspace: Path, config_dir: Path) -> int:
             checks.check_json(path, name)
             checks.check_secrets(path, f"{name} contains no hardcoded tokens")
 
+    cw_meta = workspace / ".adf" / "code-workspace.json"
+    if cw_meta.is_file():
+        try:
+            cw_rel = json.loads(cw_meta.read_text(encoding="utf-8")).get("path", "")
+        except ValueError:
+            cw_rel = ""
+        if isinstance(cw_rel, str) and cw_rel and ".." not in Path(cw_rel).parts:
+            cw_path = workspace / cw_rel
+            if cw_path.exists():
+                checks.check_json(cw_path, cw_rel)
+                checks.check_secrets(cw_path, f"{cw_rel} contains no hardcoded tokens")
+
     if checks.failures:
         print(f"\nVERIFY SETUP FAILED with {checks.failures} error(s).")
         return 1

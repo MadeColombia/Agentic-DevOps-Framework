@@ -77,6 +77,10 @@ class TaskSessionTests(unittest.TestCase):
         act_json = json.loads(act.stdout)
         self.assertEqual(act_json["mode"], "created")
         self.assertEqual(act_json["task"]["branch_name"], "bugfix/ADF-42")
+        self.assertEqual(
+            act_json["task"]["worktree_path"], ".adf/worktrees/payments-api/ADF-42"
+        )
+        self.assertFalse((self.repo / ".claude").exists())
         wt_path = (self.workspace / act_json["task"]["worktree_path"]).resolve()
         self.assertTrue(wt_path.is_dir())
 
@@ -227,6 +231,54 @@ class TaskSessionTests(unittest.TestCase):
         self.assertEqual(rel_data["task"]["branch_name"], "hotfix/ADF-51")
         wt_51 = (self.workspace / rel_data["task"]["worktree_path"]).resolve()
         self.assertFalse((wt_51 / "context" / "repo-context.md").exists())
+
+    def test_cleanup_worktree_blocks_dirty_or_unpushed_and_reattaches_from_origin(self):
+        """Erase .adf/worktrees/<repo>/<id> only when clean & pushed, preserving .adf/context and re-attaching later."""
+        base = Path(self.temp.name)
+        remote = base / "remote-clean.git"
+        subprocess.run(["git", "init", "--bare", "-b", "main", str(remote)],
+                       capture_output=True, text=True, check=True)
+        subprocess.run(["git", "-C", str(self.repo), "remote", "add", "origin", str(remote)],
+                       capture_output=True, text=True, check=True)
+        subprocess.run(["git", "-C", str(self.repo), "push", "-u", "origin", "main"],
+                       capture_output=True, text=True, check=True)
+
+        act = self.run_cli("activate", "--workspace", str(self.workspace), "--task", "ADF-60")
+        self.assertEqual(act.returncode, 0, act.stderr)
+        wt_rel = json.loads(act.stdout)["task"]["worktree_path"]
+        wt_path = (self.workspace / wt_rel).resolve()
+
+        # 1. Dirty worktree is refused
+        (wt_path / "feature.py").write_text("x = 1\n", encoding="utf-8")
+        dirty_res = self.run_cli("cleanup-worktree", "--workspace", str(self.workspace), "--task", "ADF-60")
+        self.assertNotEqual(dirty_res.returncode, 0)
+        self.assertIn("uncommitted or untracked", dirty_res.stderr)
+
+        # 2. Committed locally but NOT pushed to origin yet -> refused so work is never lost
+        subprocess.run(["git", "-C", str(wt_path), "add", "feature.py"], check=True)
+        subprocess.run(["git", "-C", str(wt_path), "commit", "-m", "feat: add x"],
+                       capture_output=True, text=True, check=True)
+        unpushed_res = self.run_cli("cleanup-worktree", "--workspace", str(self.workspace), "--task", "ADF-60")
+        self.assertNotEqual(unpushed_res.returncode, 0)
+        self.assertIn("not been pushed to origin", unpushed_res.stderr)
+
+        # 3. Once pushed (PR + spec comment up), cleanup-worktree erases the worktree and keeps .adf/context
+        subprocess.run(["git", "-C", str(wt_path), "push", "-u", "origin", "feature/ADF-60"],
+                       capture_output=True, text=True, check=True)
+        clean_res = self.run_cli("cleanup-worktree", "--workspace", str(self.workspace), "--task", "ADF-60")
+        self.assertEqual(clean_res.returncode, 0, clean_res.stderr)
+        clean_json = json.loads(clean_res.stdout)
+        self.assertEqual(clean_json["status"], "removed")
+        self.assertFalse(wt_path.exists())
+        self.assertTrue((self.workspace / ".adf" / "context" / "tasks" / "ADF-60" / "spec.md").is_file())
+
+        # 4. Simulate local branch deletion too; PR review feedback re-attaches fresh worktree from origin/feature/ADF-60
+        subprocess.run(["git", "-C", str(self.repo), "branch", "-D", "feature/ADF-60"],
+                       capture_output=True, text=True, check=True)
+        reenter = self.run_cli("activate", "--workspace", str(self.workspace), "--task", "ADF-60")
+        self.assertEqual(reenter.returncode, 0, reenter.stderr)
+        re_wt = (self.workspace / json.loads(reenter.stdout)["task"]["worktree_path"]).resolve()
+        self.assertTrue((re_wt / "feature.py").is_file())
 
 
 if __name__ == "__main__":

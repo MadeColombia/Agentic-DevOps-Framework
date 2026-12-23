@@ -46,7 +46,7 @@ my-devops-workspace/                   parent-folder/                         my
     └── web-frontend/                  └── web-frontend/
 ```
 
-> **Sibling access in Claude Code (`alongside` / `custom`)**: When product repositories live outside the workspace root, setup asks for explicit permission before adding registered sibling paths to `permissions.additionalDirectories` in `.claude/settings.json`.
+> **External repository access (`alongside` / `custom`)**: When product repositories live outside the workspace root, setup asks for explicit permission before running `repos.sh sync-settings` — adding registered repo paths to `permissions.additionalDirectories` in `.claude/settings.json` for **Claude Code**, and generating `<workspace>.code-workspace` **only** when **GitHub Copilot** (or **both**) is selected so VS Code opens the coordinator and all external repos together in one window.
 
 ---
 
@@ -224,7 +224,7 @@ Example working on ticket **`US-201`**:
    - Offers once to open the live **Web Dashboard** if it isn't already running.
    - **Zero duplicates & task-switch guard**: Re-running `US-201` always resumes its single `.adf/context/tasks/US-201/spec.md` and worktree. If another unfinished task is currently active, asks whether to **(1) Park & Switch**, **(2) Run in Parallel via Subagent**, or **(3) Stay**.
 2. **Phase 2 — `understand-and-plan`**:
-   - Moves the planner ticket to **`In Progress`**, fetches the latest `origin/main` (unless you specify `--base-branch`), and creates an upfront [Conventional Branch](https://conventionalbranch.org/) (`feature/US-201`, `bugfix/US-201`, etc.) + **isolated Git worktree** (`<repo>/.claude/worktrees/US-201`).
+   - Moves the planner ticket to **`In Progress`**, fetches the latest `origin/main` (unless you specify `--base-branch`), and creates an upfront [Conventional Branch](https://conventionalbranch.org/) (`feature/US-201`, `bugfix/US-201`, etc.) + **runtime-neutral isolated Git worktree** (`<workspace>/.adf/worktrees/<repo>/US-201`).
    - Reads the ticket, Epic, linked issues, configured docs, and the repo's uploaded `<docs-or-context>/repo-context.md` into `.adf/context/tasks/US-201/context.md`.
    - **Outcome-only readiness gate**: Flags missing info **only** if it changes the functional/technical outcome. When waiting on answers, updates `spec.md` (`WAITING_FOR_INFO`), comments on the planner **tagging the task owner/PM**, and sets the planner to **`Blocked` / `Waiting`** (verifying answers automatically on resume before switching back to `In Progress`).
    - Completes `.adf/context/tasks/US-201/spec.md` and **stops at Approval Gate 1** — approving Gate 1 immediately chains into `develop-and-validate`.
@@ -236,9 +236,9 @@ Example working on ticket **`US-201`**:
    - Runs a selective **9-point documentation review**: if an important change would leave repo docs, `repo-context.md`, Confluence, or Azure Wiki out of date, asks for **explicit user approval** before editing (and reconciles/erases or re-updates docs with user approval if post-deliver changes happen later).
    - Task specs stay strictly local inside gitignored `.adf/context/` (never uploaded as files into the repo); instead, `render_pr_spec_comment.py` compiles the **full sanitized spec, findings, autonomous fixes, and things to keep in mind**.
    - **Stops at Approval Gate 2** with the full PR preview, the PR Spec & Findings comment preview, and the verified evidence summary.
-   - After your approval, pushes the branch, opens the PR, **posts the full spec & findings as a comment on the PR**, posts the delivery summary to the planner, and moves the ticket to **`Ready for Review`**.
+   - After your approval, pushes the branch, opens the PR, **posts the full spec & findings as a comment on the PR**, automatically removes the local `.adf/worktrees/<repo>/US-201` checkout (while keeping `.adf/context/` intact), posts the delivery summary to the planner, and moves the ticket to **`Ready for Review`**.
 5. **PR Review Feedback Loop**:
-   - When reviewers leave comments, prompt: *"Address PR review comments on US-201"* — moves the planner back to `In Progress`, re-enters the existing isolated worktree, validates fixes, passes Gate 2, pushes follow-up commits, and moves the planner back to `Ready for Review`.
+   - When reviewers leave comments, prompt: *"Address PR review comments on US-201"* — moves the planner back to `In Progress`, re-attaches a fresh `.adf/worktrees/<repo>/US-201` checkout from `origin/<branch>`, validates fixes, passes Gate 2, pushes follow-up commits, cleans up the worktree again, and moves the planner back to `Ready for Review`.
 
 ---
 

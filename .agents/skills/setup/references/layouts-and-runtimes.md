@@ -5,9 +5,9 @@
 | Layout | Flag | Structure | Best When |
 |---|---|---|---|
 | **A. Inside** | `--layout inside` | Product repos live under `workspace/<repo>` inside the framework folder (gitignored). | Multi-repo work in one self-contained directory. |
-| **B. Alongside** | `--layout alongside` | Framework folder sits beside sibling product repos (`../repo-a`, `../repo-b`). | Existing local folder of sibling repos; Claude Code uses `permissions.additionalDirectories`. |
+| **B. Alongside** | `--layout alongside` | Framework folder sits beside sibling product repos (`../repo-a`, `../repo-b`). | Existing local folder of sibling repos; Claude Code uses `permissions.additionalDirectories`, and GitHub Copilot gets `<workspace>.code-workspace`. |
 | **C. Single Repo** | `--layout single-repo` | Framework entrypoints installed directly at a product repo's root. | Single-repo teams or when opening the editor directly inside the product repo. |
-| **Custom Path** | `--layout custom` | A confirmed nonstandard arrangement of the workspace and product repositories. | Teams whose arrangement does not fit the other layouts. |
+| **Custom Path** | `--layout custom` | A confirmed nonstandard arrangement of the workspace and product repositories. | Teams whose arrangement does not fit the other layouts (syncs external repo visibility per runtime when confirmed). |
 
 ## Keeping Target Repos Clean
 

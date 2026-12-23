@@ -98,6 +98,20 @@ class UninstallWorkspaceTests(unittest.TestCase):
         settings["permissions"]["additionalDirectories"] = ["../sibling", "../my-custom-dir"]
         (self.workspace / ".claude" / "settings.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
 
+        # Framework-generated Copilot multi-root .code-workspace file -> deleted cleanly on full uninstall
+        cw_path = self.workspace / "product repo.code-workspace"
+        cw_path.write_text(
+            json.dumps({
+                "folders": [{"name": "product repo", "path": "."}, {"name": "app", "path": "../sibling"}],
+                "settings": {},
+            }, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        (self.workspace / ".adf" / "code-workspace.json").write_text(
+            json.dumps({"path": "product repo.code-workspace", "created_by_adf": True, "added_paths": ["../sibling"]}) + "\n",
+            encoding="utf-8",
+        )
+
         plan, edited = self.uninstall.build_uninstall_plan(self.workspace, ())
         self.uninstall.execute_uninstall(self.workspace, plan, edited)
 
@@ -124,11 +138,41 @@ class UninstallWorkspaceTests(unittest.TestCase):
         self.assertIn("*.log", exclude_after)
         self.assertNotIn("BEGIN Agentic DevOps Framework", exclude_after)
 
-        # Pure framework artifacts & hooks are completely gone (including .adf/context)
-        for removed in ("CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md", "config", "scripts", ".adf"):
+        # Pure framework artifacts & hooks are completely gone (including .adf/context and generated .code-workspace)
+        for removed in ("CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md", "product repo.code-workspace", "config", "scripts", ".adf"):
             self.assertFalse((self.workspace / removed).exists(), removed)
         self.assertFalse((self.workspace / ".git" / "hooks" / "pre-commit").exists())
         self.assertFalse((self.workspace / ".git" / "hooks" / "pre-push").exists())
+
+    def test_code_workspace_surgical_edit_and_copilot_keep(self):
+        """Preserve custom settings/folders in .code-workspace or keep it completely with --keep-runtimes github-copilot."""
+        cw_path = self.workspace / "product repo.code-workspace"
+        cw_path.write_text(
+            json.dumps({
+                "folders": [
+                    {"name": "product repo", "path": "."},
+                    {"name": "app", "path": "../sibling"},
+                    {"name": "my-shared-lib", "path": "../my-shared-lib"},
+                ],
+                "settings": {"editor.formatOnSave": True},
+            }, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        (self.workspace / ".adf" / "code-workspace.json").write_text(
+            json.dumps({"path": "product repo.code-workspace", "created_by_adf": True, "added_paths": ["../sibling"]}) + "\n",
+            encoding="utf-8",
+        )
+        # 1. Keeping github-copilot preserves the .code-workspace untouched
+        plan_keep, _ = self.uninstall.build_uninstall_plan(self.workspace, ("github-copilot",))
+        self.assertTrue(any("product repo.code-workspace: kept" in item for item in plan_keep["preserved"]))
+
+        # 2. Full uninstall edits .code-workspace rather than deleting it because user added a folder & setting
+        plan_edit, edited = self.uninstall.build_uninstall_plan(self.workspace, ())
+        self.uninstall.execute_uninstall(self.workspace, plan_edit, edited)
+        self.assertTrue(cw_path.is_file())
+        after_cw = json.loads(cw_path.read_text(encoding="utf-8"))
+        self.assertEqual(after_cw["folders"], [{"name": "my-shared-lib", "path": "../my-shared-lib"}])
+        self.assertEqual(after_cw["settings"], {"editor.formatOnSave": True})
 
     def test_keep_runtimes_preserves_selected_runtime_and_mcp_files(self):
         """Allow keeping Claude Code or GitHub Copilot runtime/MCP files while deleting the framework."""

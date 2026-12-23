@@ -28,6 +28,7 @@ from typing import Dict, List, Optional, Set, Tuple
 PLUGIN = Path(__file__).resolve().parents[3]
 MANIFEST = Path(".adf") / "managed-files.json"
 PREVIEW_RECORD = Path(".adf") / "uninstall-preview.json"
+CODE_WORKSPACE_META = Path(".adf") / "code-workspace.json"
 RUNTIMES = ("claude-code", "github-copilot")
 HOOK_MARKER = "# Agentic DevOps Framework hook shim v2"
 IGNORE_BEGIN = "# BEGIN Agentic DevOps Framework"
@@ -263,6 +264,45 @@ def plan_claude_settings_cleanup(workspace: Path, expected_digest: Optional[str]
     return "preserve", None, ".claude/settings.json contains custom settings only; preserved untouched"
 
 
+def plan_code_workspace_cleanup(
+    path: Path,
+    created_by_adf: bool,
+    added_paths: Set[str],
+) -> Tuple[str, Optional[bytes], str]:
+    """Delete an unmodified ADF `.code-workspace` file or strip only ADF-added folder entries."""
+    if not path.exists():
+        return "none", None, ""
+    if is_link(path) or not path.is_file():
+        return "preserve", None, "path is a link or non-file; preserved"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError:
+        return "preserve", None, ".code-workspace JSON could not be parsed cleanly; preserved untouched"
+    if not isinstance(raw, dict) or not isinstance(raw.get("folders"), list):
+        return "preserve", None, "unrecognized .code-workspace structure; preserved untouched"
+
+    folders = raw["folders"]
+    removable = set(added_paths)
+    if created_by_adf:
+        removable.update({".", "./"})
+    remaining = [
+        item for item in folders
+        if not (isinstance(item, dict) and item.get("path") in removable)
+    ]
+    changed = len(remaining) != len(folders)
+    has_custom_settings = bool(raw.get("settings"))
+    extra_top_keys = set(raw.keys()) - {"folders", "settings"}
+
+    if created_by_adf and not remaining and not has_custom_settings and not extra_top_keys:
+        return "delete", None, "removes framework-generated VS Code multi-root .code-workspace file"
+    if changed:
+        updated = dict(raw)
+        updated["folders"] = remaining
+        rendered = (json.dumps(updated, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        return "edit", rendered, "removes framework repo entries from .code-workspace while keeping custom settings/folders"
+    return "preserve", None, ".code-workspace contains custom project folders/settings only; preserved untouched"
+
+
 def is_runtime_protected_path(relative: str, keep_runtimes: Set[str]) -> bool:
     """Return True when a managed file belongs to a runtime the user chose to keep."""
     if not keep_runtimes:
@@ -369,6 +409,40 @@ def build_uninstall_plan(workspace: Path, keep_runtimes: Tuple[str, ...]) -> Tup
             })
         elif reason:
             preserved.append(f"{rel_mcp}: {reason}")
+
+    # VS Code multi-root `.code-workspace` file recorded in `.adf/code-workspace.json`
+    cw_meta_path = workspace / CODE_WORKSPACE_META
+    if cw_meta_path.is_file() and not is_link(cw_meta_path):
+        try:
+            cw_meta = json.loads(cw_meta_path.read_text(encoding="utf-8"))
+        except ValueError:
+            cw_meta = {}
+        rel_cw = cw_meta.get("path", "") if isinstance(cw_meta, dict) else ""
+        if isinstance(rel_cw, str) and rel_cw and not Path(rel_cw).is_absolute() and ".." not in Path(rel_cw).parts:
+            cw_path = check_within(workspace, Path(rel_cw))
+            if cw_path.exists():
+                if "github-copilot" in keep_set:
+                    preserved.append(f"{rel_cw}: kept with GitHub Copilot runtime configuration")
+                else:
+                    created_by_adf = bool(cw_meta.get("created_by_adf", False))
+                    meta_added = cw_meta.get("added_paths", [])
+                    added_paths = (
+                        {str(p) for p in meta_added if isinstance(p, str)}
+                        | registered_repo_paths(workspace)
+                    )
+                    action, content, reason = plan_code_workspace_cleanup(cw_path, created_by_adf, added_paths)
+                    if action == "delete":
+                        delete_files.append({"path": rel_cw, "before": digest(cw_path.read_bytes()), "reason": reason})
+                    elif action == "edit" and content is not None:
+                        edited_bytes[rel_cw] = content
+                        edit_files.append({
+                            "path": rel_cw,
+                            "before": digest(cw_path.read_bytes()),
+                            "after": digest(content),
+                            "reason": reason,
+                        })
+                    elif reason:
+                        preserved.append(f"{rel_cw}: {reason}")
 
     # Ignore files (.gitignore and .git/info/exclude)
     for rel_ignore in (".gitignore", ".git/info/exclude"):

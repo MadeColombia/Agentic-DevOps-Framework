@@ -98,6 +98,64 @@ class OrchestrationTests(unittest.TestCase):
                 self.assertNotIn("No repositories registered", result.stdout)
                 self.assertFalse(settings.exists())
 
+    def test_code_workspace_generated_only_for_copilot_with_external_repos(self):
+        """Create `<workspace>.code-workspace` only when Copilot is configured and external repos exist."""
+        sibling = Path(self.temp.name) / "backend-api"
+        subprocess.run(["git", "init", "-b", "main", str(sibling)], capture_output=True, check=True)
+        self.repos.write_text(
+            yaml.safe_dump({
+                "layout": "alongside",
+                "repos": [
+                    {"name": "app", "path": "app", "default_branch": "main"},
+                    {"name": "backend-api", "path": "../backend-api", "default_branch": "main"},
+                ],
+            }),
+            encoding="utf-8",
+        )
+        cw_file = self.workspace / "workspace with spaces.code-workspace"
+
+        # 1. Claude-only workspace: updates .claude/settings.json, never creates .code-workspace
+        claude_settings = self.workspace / ".claude" / "settings.json"
+        claude_settings.parent.mkdir(parents=True, exist_ok=True)
+        claude_settings.write_text('{"permissions": {}}\n', encoding="utf-8")
+        res_claude = self.run_helper("sync-settings")
+        self.assertEqual(res_claude.returncode, 0, res_claude.stderr)
+        self.assertFalse(cw_file.exists())
+
+        # 2. Copilot-only workspace: creates .code-workspace for external repo (not internal `app`) and skips .claude
+        claude_settings.unlink()
+        (self.workspace / ".claude").rmdir()
+        copilot_file = self.workspace / ".github" / "copilot-instructions.md"
+        copilot_file.parent.mkdir(parents=True, exist_ok=True)
+        copilot_file.write_text("# Copilot\n", encoding="utf-8")
+
+        res_copilot = self.run_helper("sync-settings")
+        self.assertEqual(res_copilot.returncode, 0, res_copilot.stderr)
+        self.assertFalse(claude_settings.exists())
+        self.assertTrue(cw_file.is_file())
+        cw_data = json.loads(cw_file.read_text(encoding="utf-8"))
+        self.assertEqual(
+            cw_data["folders"],
+            [
+                {"name": "workspace with spaces", "path": "."},
+                {"name": "backend-api", "path": "../backend-api"},
+            ],
+        )
+        meta = json.loads((self.workspace / ".adf" / "code-workspace.json").read_text(encoding="utf-8"))
+        self.assertTrue(meta["created_by_adf"])
+        self.assertEqual(meta["added_paths"], ["../backend-api"])
+
+        # 3. Copilot single-repo / inside-only workspace: does not create .code-workspace when no repo is external
+        cw_file.unlink()
+        (self.workspace / ".adf" / "code-workspace.json").unlink()
+        self.repos.write_text(
+            yaml.safe_dump({"layout": "inside", "repos": [{"name": "app", "path": "app", "default_branch": "main"}]}),
+            encoding="utf-8",
+        )
+        res_inside = self.run_helper("sync-settings")
+        self.assertEqual(res_inside.returncode, 0, res_inside.stderr)
+        self.assertFalse(cw_file.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

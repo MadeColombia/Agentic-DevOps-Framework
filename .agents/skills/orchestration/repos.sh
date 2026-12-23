@@ -26,6 +26,8 @@ fi
 RUN_PYTHON="$FRAMEWORK_DIR/scripts/run-python.sh"
 CONFIG_DIR=""
 SETTINGS_PATH=""
+SETTINGS_EXPLICIT="0"
+CODE_WORKSPACE_PATH=""
 
 usage() {
   cat >&2 <<'EOF'
@@ -33,7 +35,7 @@ Usage:
   repos.sh list          [--workspace <dir>] [--config-dir <dir>]
   repos.sh status        [--workspace <dir>] [--config-dir <dir>]
   repos.sh pull          [--workspace <dir>] [--config-dir <dir>]
-  repos.sh sync-settings [--workspace <dir>] [--config-dir <dir>] [--settings <path>]
+  repos.sh sync-settings [--workspace <dir>] [--config-dir <dir>] [--settings <path>] [--code-workspace <path>]
 EOF
   exit 2
 }
@@ -57,6 +59,12 @@ while [ $# -gt 0 ]; do
     --settings)
       [ $# -ge 2 ] || usage
       SETTINGS_PATH="$2"
+      SETTINGS_EXPLICIT="1"
+      shift 2
+      ;;
+    --code-workspace)
+      [ $# -ge 2 ] || usage
+      CODE_WORKSPACE_PATH="$2"
       shift 2
       ;;
     -h|--help)
@@ -167,7 +175,14 @@ case "$CMD" in
     ;;
 
   sync-settings)
-    bash "$RUN_PYTHON" "$SCRIPT_DIR/repos_config.py" sync-settings --repos "$REPOS_YAML" --settings "$SETTINGS_PATH"
+    SYNC_ARGS=(sync-settings --repos "$REPOS_YAML" --workspace "$WORKSPACE" --settings "$SETTINGS_PATH")
+    if [ "$SETTINGS_EXPLICIT" = "1" ]; then
+      SYNC_ARGS+=(--settings-explicit)
+    fi
+    if [ -n "$CODE_WORKSPACE_PATH" ]; then
+      SYNC_ARGS+=(--code-workspace "$CODE_WORKSPACE_PATH")
+    fi
+    bash "$RUN_PYTHON" "$SCRIPT_DIR/repos_config.py" "${SYNC_ARGS[@]}"
     ;;
 
   *)

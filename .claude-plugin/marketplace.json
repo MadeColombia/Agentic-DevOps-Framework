@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "agentic-devops",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "source": "./.agents",
       "description": "Agentic DevOps workflow skills, workspace preparation, MCP configuration, and delivery safety gates for Claude Code and GitHub Copilot."
     }

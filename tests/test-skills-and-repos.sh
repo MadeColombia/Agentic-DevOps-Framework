@@ -138,6 +138,7 @@ assert_pass "repos.sh pull fast-forwards clean default repo-a and skips feature 
 assert_pass "repo-a received upstream commit v2 after pull" grep -q "^v2$" "$REPO_A/file.txt"
 
 assert_pass "repos.sh sync-settings succeeds" bash "$REPOS_SH" sync-settings --workspace "$WS_DIR"
+assert_pass "sync-settings skips .code-workspace for Claude-only workspace" test ! -f "$WS_DIR/workspace.code-workspace"
 assert_pass "sync-settings updates additionalDirectories while preserving deny/ask/env" bash "$RUN_PYTHON" -c '
 import json
 import sys
@@ -149,6 +150,19 @@ assert isinstance(permissions["deny"], list) and permissions["deny"]
 assert isinstance(permissions["ask"], list) and permissions["ask"]
 assert s["env"]["CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"] == "1"
 ' "$WS_DIR/.claude/settings.json"
+
+mkdir -p "$WS_DIR/.github"
+echo "# Copilot" > "$WS_DIR/.github/copilot-instructions.md"
+assert_pass "repos.sh sync-settings generates .code-workspace when Copilot is enabled with external repos" \
+  bash "$REPOS_SH" sync-settings --workspace "$WS_DIR"
+assert_pass ".code-workspace includes workspace root and both external repos" bash "$RUN_PYTHON" -c '
+import json
+import sys
+from pathlib import Path
+cw = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+paths = [item["path"] for item in cw["folders"]]
+assert paths == [".", "../repo-a", "../repo-b"], paths
+' "$WS_DIR/workspace.code-workspace"
 
 if [ "$failures" -gt 0 ]; then
   echo ""

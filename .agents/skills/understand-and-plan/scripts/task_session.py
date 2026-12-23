@@ -317,8 +317,21 @@ def ensure_worktree(
     if not (repo_path.is_dir() and git_run(repo_path, "rev-parse", "--git-dir").returncode == 0):
         return base_branch, ""
 
+    has_origin = git_run(repo_path, "remote", "get-url", "origin").returncode == 0
     branch_exists = git_run(repo_path, "show-ref", "--verify", "--quiet", f"refs/heads/{branch_name}").returncode == 0
-    start_ref = base_branch if branch_exists else sync_base_start_ref(repo_path, base_branch)
+    remote_task_branch_exists = False
+    if not branch_exists and has_origin:
+        git_run(repo_path, "fetch", "--quiet", "origin", branch_name)
+        remote_task_branch_exists = git_run(
+            repo_path, "show-ref", "--verify", "--quiet", f"refs/remotes/origin/{branch_name}"
+        ).returncode == 0
+
+    if branch_exists:
+        start_ref = base_branch
+    elif remote_task_branch_exists:
+        start_ref = f"origin/{branch_name}"
+    else:
+        start_ref = sync_base_start_ref(repo_path, base_branch)
 
     if not use_worktrees:
         if branch_exists:
@@ -333,7 +346,8 @@ def ensure_worktree(
             wt_display = str(repo_path)
         return base_branch, wt_display
 
-    wt_dir = repo_path / ".claude" / "worktrees" / task_id
+    repo_slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", str(repo_entry.get("name") or repo_path.name)).strip("-") or "repo"
+    wt_dir = workspace / ".adf" / "worktrees" / repo_slug / task_id
     listing = git_run(repo_path, "worktree", "list", "--porcelain").stdout
     registered_paths = set()
     branch_worktree: Optional[Path] = None
@@ -616,6 +630,95 @@ def cmd_set_stage(args: argparse.Namespace) -> int:
     return 0
 
 
+def clear_recorded_worktree_path(ctx_dir: Path, task_id: str) -> None:
+    """Clear worktree_path in .adf/context/tasks/<id>/{spec,progress}.md while preserving all task notes."""
+    task_dir = ctx_dir / "tasks" / task_id
+    for name in ("spec.md", "progress.md"):
+        doc = task_dir / name
+        if doc.is_file() and not is_link(doc):
+            fm, body = split_frontmatter(doc.read_text(encoding="utf-8-sig"))
+            if fm.get("worktree_path"):
+                fm["worktree_path"] = ""
+                write_frontmatter_doc(doc, fm, body)
+
+
+def cmd_cleanup_worktree(args: argparse.Namespace) -> int:
+    """Safely remove a task's isolated .adf/worktrees/<repo>/<id> folder once its PR & spec comment are up."""
+    workspace = args.workspace.resolve(strict=True)
+    ctx_dir = context_root(workspace)
+    task_id = normalize_task_id(args.task)
+    info = inspect_task(workspace, ctx_dir, task_id)
+
+    repo_name = args.repo or info["repo"]
+    repo_entry = resolve_repo_entry(workspace, repo_name)
+    repo_path = (workspace / str(repo_entry.get("path") or ".")).resolve() if repo_entry else None
+
+    wt_rel = info["worktree_path"]
+    if not wt_rel:
+        if repo_path and repo_path.is_dir():
+            git_run(repo_path, "worktree", "prune")
+        print(json.dumps({"status": "already_clean", "task_id": task_id, "removed_worktree": ""}, indent=2))
+        return 0
+
+    target_wt = (workspace / wt_rel).resolve() if not Path(wt_rel).is_absolute() else Path(wt_rel).resolve()
+    if repo_path and target_wt == repo_path:
+        raise ValueError("refusing to remove primary repository root (use_worktrees is false)")
+
+    if not target_wt.exists():
+        if repo_path and repo_path.is_dir():
+            git_run(repo_path, "worktree", "prune")
+        clear_recorded_worktree_path(ctx_dir, task_id)
+        print(json.dumps({"status": "already_clean", "task_id": task_id, "removed_worktree": wt_rel}, indent=2))
+        return 0
+
+    if dirty_count(target_wt) > 0:
+        raise ValueError(f"worktree has uncommitted or untracked files: {wt_rel}")
+
+    branch_name = info["branch_name"]
+    if repo_path and repo_path.is_dir() and branch_name and not args.allow_unpushed:
+        if git_run(repo_path, "remote", "get-url", "origin").returncode == 0:
+            git_run(repo_path, "fetch", "--quiet", "origin", branch_name)
+            remote_ref = f"refs/remotes/origin/{branch_name}"
+            if git_run(repo_path, "show-ref", "--verify", "--quiet", remote_ref).returncode != 0:
+                raise ValueError(
+                    f"branch {branch_name!r} has not been pushed to origin yet; push before removing worktree"
+                )
+            head_sha = git_run(target_wt, "rev-parse", "HEAD").stdout.strip()
+            if head_sha and git_run(
+                repo_path, "merge-base", "--is-ancestor", head_sha, f"origin/{branch_name}"
+            ).returncode != 0:
+                raise ValueError(
+                    f"worktree HEAD ({head_sha[:8]}) has unpushed commits not on origin/{branch_name}"
+                )
+
+    if repo_path and repo_path.is_dir():
+        rem = git_run(repo_path, "worktree", "remove", str(target_wt))
+        if rem.returncode != 0:
+            raise ValueError(f"git worktree remove failed: {rem.stderr.strip()}")
+        git_run(repo_path, "worktree", "prune")
+
+    # Prune empty .adf/worktrees/<repo> and .adf/worktrees parent folders
+    worktrees_root = (workspace / ".adf" / "worktrees").resolve()
+    parent = target_wt.parent
+    while parent != worktrees_root.parent and parent.is_dir() and not is_link(parent):
+        try:
+            parent.rmdir()
+        except OSError:
+            break
+        if parent == worktrees_root:
+            break
+        parent = parent.parent
+
+    clear_recorded_worktree_path(ctx_dir, task_id)
+    print(json.dumps({
+        "status": "removed",
+        "task_id": task_id,
+        "removed_worktree": wt_rel,
+        "context_preserved": True,
+    }, indent=2))
+    return 0
+
+
 def main() -> int:
     """Dispatch task_session CLI commands."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -653,6 +756,12 @@ def main() -> int:
     p_stage.add_argument("--question", action="append", default=[])
     p_stage.add_argument("--clear-questions", action="store_true")
 
+    p_clean = sub.add_parser("cleanup-worktree", help="remove isolated .adf/worktrees folder after PR & spec comment are posted")
+    p_clean.add_argument("--workspace", type=Path, required=True)
+    p_clean.add_argument("--task", required=True)
+    p_clean.add_argument("--repo", default="")
+    p_clean.add_argument("--allow-unpushed", action="store_true")
+
     args = parser.parse_args()
     try:
         handler = {
@@ -660,6 +769,7 @@ def main() -> int:
             "status": cmd_status,
             "activate": cmd_activate,
             "set-stage": cmd_set_stage,
+            "cleanup-worktree": cmd_cleanup_worktree,
         }[args.command]
         return handler(args)
     except (OSError, ValueError, yaml.YAMLError) as exc:

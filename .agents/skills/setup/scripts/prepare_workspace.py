@@ -144,6 +144,7 @@ def ignored_content(existing: bytes, layout: str, paths: list) -> bytes:
     entries = [
         ".adf/",
         ".adf/context/",
+        ".adf/worktrees/",
         ".adf/venv/",
         ".adf/managed-files.json",
         ".adf/setup-state.json",

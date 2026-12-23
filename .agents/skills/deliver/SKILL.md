@@ -59,7 +59,7 @@ Consult `references/doc-impact-checklist.md` and `references/provider-delivery.m
    - Set `approval_gate_2: APPROVED`, `gate_2_approved_by: "<user>"`, and `gate_2_approved_at: "<ISO-8601 UTC>"` in `progress.md`, and append a Gate 2 row to **Approval & Audit Log**.
    - Run `scripts/gate-check.sh gate2 <task-id>` and verify exit code `0`.
 
-### Step 4 — Push Branch, Create PR & Post Full Spec Comment
+### Step 4 — Push Branch, Create PR, Post Full Spec Comment & Erase Worktree
 
 Using `references/provider-delivery.md` for `git.type` (`github` or `azure-devops`):
 1. Run `scripts/gate-check.sh branch --branch <branch-name>` and push the task branch to `origin`.
@@ -68,7 +68,11 @@ Using `references/provider-delivery.md` for `git.type` (`github` or `azure-devop
    ```text
    <workspace>/.adf/venv/bin/python .agents/skills/deliver/scripts/render_pr_spec_comment.py --workspace <workspace> --task <task-id> --prune-local --json
    ```
-4. Record the PR URL and head commit SHA in `progress.md` (frontmatter keys `pr_url` and `head_commit_sha`, which the read-only dashboard displays).
+4. **Erase the task's isolated `.adf/worktrees/<repo>/<task-id>` worktree** now that the branch is pushed and the full spec comment is live on the PR (keeping `.adf/context/tasks/<task-id>/` intact):
+   ```text
+   <workspace>/.adf/venv/bin/python .agents/skills/understand-and-plan/scripts/task_session.py cleanup-worktree --workspace <workspace> --task <task-id>
+   ```
+5. Record the PR URL and head commit SHA in `progress.md` (frontmatter keys `pr_url` and `head_commit_sha`, which the read-only dashboard displays).
 
 ### Step 5 — Update Issue Tracker (`TASK DELIVERED AND READY FOR REVIEW`)
 
@@ -76,7 +80,7 @@ Using `references/provider-delivery.md` for `issue_tracker.type`:
 1. Render the delivery update using `templates/tracker-update.md` (branch, commit SHA, PR link, implementation summary, AC covered, test results & environment, relevant evidence, documentation links, known limitations).
 2. Post the delivery update comment to the issue tracker task.
 3. Transition the task status to `issue_tracker.statuses.ready_for_review` from `config/providers.yaml`.
-4. Set `progress.md` `current_phase: completed` and update `spec.md` (`task_stage: COMPLETED`, `tracker_status: "<ready_for_review>"` via `.agents/skills/understand-and-plan/scripts/task_session.py set-stage --workspace <workspace> --task <task-id> --stage COMPLETED --tracker-status "<ready_for_review>"`), keeping the isolated Git worktree intact on disk until the PR is merged in case review feedback arrives.
+4. Set `progress.md` `current_phase: completed` and update `spec.md` (`task_stage: COMPLETED`, `tracker_status: "<ready_for_review>"` via `.agents/skills/understand-and-plan/scripts/task_session.py set-stage --workspace <workspace> --task <task-id> --stage COMPLETED --tracker-status "<ready_for_review>"`).
 5. Present the final summary to the user — including the PR link, planner status transition, context/doc alignment result, and **every autonomous or bypassed fix applied during the fix loop**.
 
 ### Step 6 — Post-Deliver Changes & PR Review Feedback Loop *(with User-Approved Doc Erase or Re-Update)*
@@ -84,7 +88,7 @@ Using `references/provider-delivery.md` for `issue_tracker.type`:
 Whenever the user asks to address PR review comments — or **any changes happen past the initial `deliver` phase**:
 1. Fetch open review comments/threads using `references/provider-delivery.md` (if driven by PR feedback).
 2. Transition the planner ticket back to `issue_tracker.statuses.in_progress` and update `spec.md` `task_stage: IN_DEVELOPMENT`.
-3. Summarize each comment or post-deliver adjustment in `progress.md` (Approval & Audit Log), reset `approval_gate_2: PENDING` and `current_phase: develop-and-validate`, and re-enter the task's existing isolated worktree (never duplicating the branch or spec).
+3. Summarize each comment or post-deliver adjustment in `progress.md` (Approval & Audit Log), reset `approval_gate_2: PENDING` and `current_phase: develop-and-validate`, and re-activate the task's isolated worktree from `origin/<branch-name>` via `.agents/skills/understand-and-plan/scripts/task_session.py activate --workspace <workspace> --task <task-id>` (never duplicating the branch or spec).
 4. Hand off to `develop-and-validate` to apply fixes, re-run tests, verify context alignment, and pass `check-evidence.sh`.
 5. **Reconcile Previously Updated Documents (Erase or Re-Update — User Approval Required)**:
    - Inspect every entry in `progress.md` → `## Approved Documentation Updates` (plus all configured doc sources) against the new post-deliver diff:
@@ -92,4 +96,4 @@ Whenever the user asks to address PR review comments — or **any changes happen
      - **Re-Update**: If the implementation, contract, or behavior changed further, propose **another update** so the document(s) stay accurate.
      - **New Doc Impact**: If the post-deliver change newly leaves another doc out of date, propose updating it.
    - **Present every proposed doc erasure or re-update to the user and wait for explicit user approval** before modifying or reverting any repo doc, `repo-context.md`, Confluence page, or Azure Wiki page. Record the approved action (`Erased` or `Re-updated`) in `## Approved Documentation Updates`.
-6. Pass Approval Gate 2 for the updated diff, push the follow-up commit(s), post/update the PR spec & findings comment (`scripts/render_pr_spec_comment.py`) if the design or findings changed, and update the PR and planner back to `ready_for_review` / `COMPLETED`.
+6. Pass Approval Gate 2 for the updated diff, push the follow-up commit(s), post/update the PR spec & findings comment (`scripts/render_pr_spec_comment.py`) if the design or findings changed, run `task_session.py cleanup-worktree --workspace <workspace> --task <task-id>` again once pushed, and update the PR and planner back to `ready_for_review` / `COMPLETED`.
