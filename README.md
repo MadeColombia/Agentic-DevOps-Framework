@@ -187,50 +187,26 @@ docs:
 Once setup reaches **`framework ready`**, start or resume work from a single prompt (e.g. `"Show my tasks"` or `"Use orchestration to work on US-201"`). GitHub renders the interactive flow below with pan and zoom controls:
 
 ```mermaid
-flowchart TD
-    Start(["Start: 'Show my tasks' or 'Work on TASK-ID'"]) --> Picker["Ticket Picker & Session Guard
-1. Assigned to You · 2. Current Sprint · 3. Create New Story
-(Offers Web Dashboard once if not running)"]
-    Picker --> Plan["Phase 2 · understand-and-plan
-Planner -> In Progress · Fetch origin/main
-Create Conventional Branch + .adf/worktrees/repo/TASK-ID
-Gather ticket, linked issues & docs -> .adf/context/"]
-    Plan --> Ready{"Outcome-changing
-info missing?"}
-    Ready -- "Yes (wait on PM/owner)" --> Hold["WAITING_FOR_INFO (Blocked / Waiting)
-Tag owner in planner comment & save questions in spec.md"]
-    Hold -. "Resume when answered" .-> Plan
-    Ready -- "No (READY)" --> Gate1{{"Approval Gate 1 (Human)
-Review & approve spec.md before any code edits"}}
-    Gate1 -- "Approved" --> Dev["Phase 3 · develop-and-validate
-Implement spec & tests inside isolated worktree
-Run configured lint / test / build checks"]
-    Dev --> Checks{"All checks
-passing?"}
-    Checks -- "Fail (up to 5 tries)" --> Fix["Autonomous Root-Cause Fix Loop
-(At 5/5, asks user whether to bypass cap & keep fixing)"]
-    Fix --> Dev
-    Checks -- "Pass" --> UTest{"Manual user
-testing needed?"}
-    UTest -- "Yes" --> Manual["Pause for hands-on user check"] --> Deliver
-    UTest -- "No" --> Deliver["Phase 4 · deliver
-Selective 9-point doc review
-(Asks explicit user approval before any doc edit)"]
-    Deliver --> Gate2{{"Approval Gate 2 (Human)
-Review PR preview, PR Spec & Findings comment, and evidence"}}
-    Gate2 -- "Approved" --> Ship(["Push branch -> Open PR -> Post full Spec & Findings PR comment
-Clean up .adf/worktrees/ checkout -> Planner Ready for Review"])
-    Ship -. "Reviewer requests changes (re-attaches worktree & reconciles docs)" .-> Dev
+flowchart LR
+    Ticket(["Pick / Create Ticket"]) --> Plan["1. Plan & Worktree"]
+    Plan -. "Missing info" .-> Hold["Blocked (Tag Owner)"]
+    Hold -. "Answered" .-> Plan
+    Plan --> G1{{"Gate 1: Approve Plan"}}
+    G1 --> Dev["2. Code & Validate"]
+    Dev -. "Fail (up to 5x)" .-> Dev
+    Dev --> G2{{"Gate 2: Approve PR"}}
+    G2 --> PR(["3. Open PR + Spec Comment"])
+    PR -. "PR feedback" .-> Dev
 
-    classDef stage fill:#eef6ff,stroke:#2563eb,stroke-width:1.5px,color:#0f172a
+    classDef stage fill:#eef6ff,stroke:#2563eb,color:#0f172a
     classDef gate fill:#fff7ed,stroke:#d97706,stroke-width:2px,color:#0f172a
-    classDef detour fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,stroke-dasharray: 4 3,color:#0f172a
-    classDef terminal fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#0f172a
+    classDef detour fill:#fef2f2,stroke:#dc2626,stroke-dasharray: 4 3,color:#0f172a
+    classDef done fill:#ecfdf5,stroke:#059669,color:#0f172a
 
-    class Picker,Plan,Dev,Deliver stage
-    class Gate1,Gate2 gate
-    class Hold,Fix,Manual detour
-    class Start,Ship terminal
+    class Plan,Dev stage
+    class G1,G2 gate
+    class Hold detour
+    class Ticket,PR done
 ```
 
 ### Phase Highlights
