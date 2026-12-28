@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Automated tests for repo auto-detection, MCP config rendering, and verify-setup.sh.
+# Automated tests for repo auto-detection, MCP config rendering, and verify_setup.py.
 # Layout, hook and upgrade coverage lives in tests/test_prepare_workspace.py and tests/test_hooks.py.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-VERIFY_SH="$ROOT_DIR/.agents/skills/setup/scripts/verify-setup.sh"
-DETECT_SH="$ROOT_DIR/.agents/skills/setup/scripts/detect-repo.sh"
-RENDER_MCP="$ROOT_DIR/.agents/skills/setup/scripts/render-mcp-config.sh"
+VERIFY_PY="$ROOT_DIR/.agents/skills/setup/scripts/verify_setup.py"
+DETECT_PY="$ROOT_DIR/.agents/skills/setup/scripts/detect_repo.py"
+RENDER_MCP_PY="$ROOT_DIR/.agents/skills/setup/scripts/render_mcp_config.py"
 RUN_PYTHON="$ROOT_DIR/scripts/run-python.sh"
 
 TMP_DIR="$(mktemp -d)"
@@ -50,14 +50,7 @@ init_sample_repo() {
   git -C "$dir" commit -m "chore: init" >/dev/null 2>&1
 }
 
-echo "1. Syntax & catalog checks"
-for script in \
-  .agents/skills/setup/scripts/verify-setup.sh \
-  .agents/skills/setup/scripts/detect-repo.sh \
-  .agents/skills/setup/scripts/render-mcp-config.sh; do
-  assert_pass "bash -n $script" bash -n "$script"
-done
-
+echo "1. Catalog checks"
 assert_pass "mcp-catalog.yaml parses with atlassian, github, azure-devops" bash "$RUN_PYTHON" -c '
 from pathlib import Path
 import yaml
@@ -73,9 +66,9 @@ PREPARE_ARGS=(--workspace "$CUSTOM_WS" --layout custom --runtimes claude-code gi
 PREVIEW_HASH="$(bash "$RUN_PYTHON" "$PREPARE_PY" "${PREPARE_ARGS[@]}" | bash "$RUN_PYTHON" -c 'import json,sys; print(json.load(sys.stdin)["preview_hash"])')"
 assert_pass "prepare_workspace.py applies the approved custom-layout preview" \
   bash "$RUN_PYTHON" "$PREPARE_PY" "${PREPARE_ARGS[@]}" --apply "$PREVIEW_HASH"
-assert_pass "Custom path passes verify-setup.sh" bash "$VERIFY_SH" --workspace "$CUSTOM_WS"
+assert_pass "Custom path passes verify_setup.py" bash "$RUN_PYTHON" "$VERIFY_PY" --workspace "$CUSTOM_WS"
 
-echo "6. Testing detect-repo.sh auto-detection"
+echo "3. Testing detect_repo.py auto-detection"
 NODE_REPO="$TMP_DIR/node-app"
 init_sample_repo "$NODE_REPO" main
 mkdir -p "$NODE_REPO/.github"
@@ -91,9 +84,9 @@ cat > "$NODE_REPO/package.json" <<'EOF'
 }
 EOF
 DETECTED_YAML="$TMP_DIR/detected.yaml"
-assert_pass "detect-repo.sh runs on Node repo" bash "$DETECT_SH" "$NODE_REPO" --display-path "../node-app"
-bash "$DETECT_SH" "$NODE_REPO" --display-path "../node-app" > "$DETECTED_YAML"
-assert_pass "detect-repo.sh outputs valid YAML with detected commands and PR template" bash "$RUN_PYTHON" -c '
+assert_pass "detect_repo.py runs on Node repo" bash "$RUN_PYTHON" "$DETECT_PY" "$NODE_REPO" --display-path "../node-app"
+bash "$RUN_PYTHON" "$DETECT_PY" "$NODE_REPO" --display-path "../node-app" > "$DETECTED_YAML"
+assert_pass "detect_repo.py outputs valid YAML with detected commands and PR template" bash "$RUN_PYTHON" -c '
 from pathlib import Path
 import sys
 import yaml
@@ -106,14 +99,14 @@ assert repo["commands"]["test"] == "npm test"
 assert repo["commands"]["build"] == "npm run build"
 ' "$DETECTED_YAML"
 
-echo "7. Testing render-mcp-config.sh across both runtimes"
+echo "4. Testing render_mcp_config.py across both runtimes"
 CLAUDE_MCP="$CUSTOM_WS/.mcp.json"
 COPILOT_MCP="$CUSTOM_WS/.vscode/mcp.json"
 
 assert_pass "Render Claude Code .mcp.json" \
-  bash "$RENDER_MCP" --runtime claude-code --providers atlassian,github,azure-devops --output "$CLAUDE_MCP"
+  bash "$RUN_PYTHON" "$RENDER_MCP_PY" --runtime claude-code --providers atlassian,github,azure-devops --output "$CLAUDE_MCP"
 assert_pass "Render GitHub Copilot .vscode/mcp.json" \
-  bash "$RENDER_MCP" --runtime github-copilot --providers atlassian,github,azure-devops --output "$COPILOT_MCP"
+  bash "$RUN_PYTHON" "$RENDER_MCP_PY" --runtime github-copilot --providers atlassian,github,azure-devops --output "$COPILOT_MCP"
 
 assert_pass "Claude .mcp.json has mcpServers with env placeholders" bash "$RUN_PYTHON" -c '
 import json
@@ -137,13 +130,13 @@ assert "env" not in servers["azure-devops"]
 assert "$" + "{env:AZURE_DEVOPS_ORG}" in servers["azure-devops"]["args"]
 ' "$COPILOT_MCP"
 
-assert_pass "verify-setup.sh passes with both rendered MCP configs present" \
-  bash "$VERIFY_SH" --workspace "$CUSTOM_WS"
+assert_pass "verify_setup.py passes with both rendered MCP configs present" \
+  bash "$RUN_PYTHON" "$VERIFY_PY" --workspace "$CUSTOM_WS"
 
-# Negative test: verify-setup.sh must reject a hardcoded GitHub token in .mcp.json
+# Negative test: verify_setup.py must reject a hardcoded GitHub token in .mcp.json
 printf '{"mcpServers":{"github":{"headers":{"Authorization":"Bearer ghp_1234567890abcdef"}}}}\n' > "$CLAUDE_MCP"
-assert_fail "verify-setup.sh rejects hardcoded token in .mcp.json" \
-  bash "$VERIFY_SH" --workspace "$CUSTOM_WS"
+assert_fail "verify_setup.py rejects hardcoded token in .mcp.json" \
+  bash "$RUN_PYTHON" "$VERIFY_PY" --workspace "$CUSTOM_WS"
 
 if [ "$failures" -gt 0 ]; then
   echo ""

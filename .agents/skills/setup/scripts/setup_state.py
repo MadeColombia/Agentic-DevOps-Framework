@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Track, inspect, and reset strict Q1-Q15 setup progress without writing to unapproved workspaces.
+"""Track, inspect, and reset strict Q1-Q16 setup progress without writing to unapproved workspaces.
 
 Before workspace preparation is applied, progress is stored in a user-local temporary draft
 keyed by workspace path so cancelling Stage A leaves the target directory completely untouched.
@@ -41,10 +41,6 @@ QUESTION_MAP: Tuple[Tuple[str, str, str], ...] = (
 
 STEPS: Tuple[str, ...] = tuple(step for step, _, _ in QUESTION_MAP)
 STEP_TO_QUESTION: Dict[str, Tuple[str, str]] = {step: (qnum, title) for step, qnum, title in QUESTION_MAP}
-LEGACY_STEP_ALIASES: Dict[str, str] = {
-    "providers_configured": "docs_space_selected",
-    "evidence_configured": "framework_ready",
-}
 
 SECRET_PATTERNS = tuple(
     re.compile(pattern)
@@ -106,11 +102,10 @@ def reject_secrets(payload: str) -> None:
 
 
 def normalize_step_name(step: str) -> str:
-    """Resolve legacy step aliases to canonical Q1-Q15 step names."""
-    resolved = LEGACY_STEP_ALIASES.get(step, step)
-    if resolved not in STEPS:
+    """Validate a canonical Q1-Q16 setup step name."""
+    if step not in STEPS:
         raise ValueError(f"unknown setup step: {step}")
-    return resolved
+    return step
 
 
 def pending_mcp_list(data: dict) -> List[str]:
@@ -393,7 +388,7 @@ def main() -> int:
 
     save_parser = subparsers.add_parser("save", help="record a completed setup step")
     save_parser.add_argument("--workspace", type=Path, required=True)
-    save_parser.add_argument("--step", choices=(*STEPS, *LEGACY_STEP_ALIASES.keys()), required=True)
+    save_parser.add_argument("--step", choices=STEPS, required=True)
     save_parser.add_argument("--status", choices=("incomplete", "complete"))
     save_parser.add_argument("--data", help="optional JSON object with step answers/metadata")
 

@@ -108,10 +108,10 @@ When `setup` starts, it walks through an interactive, one-question-at-a-time pre
 
 #### Updating, Resuming, or Uninstalling
 - **Resume an interrupted setup**: Re-run `setup` in the folder — it summarizes completed steps and lets you **Continue** from the exact next step or **Start all over**.
-- **Refresh after a plugin update**: Re-running setup preserves your customized `config/*.yaml`. Ask setup to preview a **`--refresh`** to update unmodified framework files. Workspaces created by the retired `scripts/install.sh` installer are reported as conflicts for manual integration.
+- **Refresh after a plugin update**: Re-running setup preserves your customized `config/*.yaml`. Ask setup to preview a **`--refresh`** to update unmodified framework files.
 - **Delete / Uninstall the framework**: Re-run `setup` on a completed workspace and choose **Delete the framework**:
   - Lets you choose whether to also remove or **keep** your **Claude Code** and/or **GitHub Copilot** runtime & MCP configurations (`--keep-runtimes`).
-  - Surgically deletes **only** framework-owned files and edits shared files (`.gitignore`, `.git/info/exclude`, `.mcp.json`, `.vscode/mcp.json`, `.claude/settings.json`) to strip framework blocks while leaving **100% of your project source, promoted specs, and custom settings untouched**.
+  - Surgically deletes **only** framework-owned files and edits shared files (`.gitignore`, `.git/info/exclude`, `.mcp.json`, `.vscode/mcp.json`, `.claude/settings.json`, `<workspace>.code-workspace`) to strip framework blocks while leaving **100% of your project source, repository docs/context, and custom settings untouched**.
   - Protected by a **strict out-of-band human confirmation gate** (a native OS confirmation modal defaulting to *Cancel*, or a `/dev/tty` one-time code on headless SSH) so an AI agent cannot self-approve deletion.
 
 ---
@@ -142,8 +142,6 @@ Setup asks **one question at a time in strict `Q1` → `Q16` order** and saves p
 
 ```yaml
 docs:
-  type: ""
-  space_key: ""
   sources:
     - type: repo-docs
       space_key: docs
@@ -151,7 +149,7 @@ docs:
       space_key: TEAM
 ```
 
-For a single legacy source, keep `type` and `space_key` populated with `sources` empty or omitted (do not populate both forms at once). When no documentation source is used, set `type: none` with an empty `space_key` and empty `sources`.
+When no documentation source is used, set `sources: []`.
 </details>
 
 ---
@@ -293,7 +291,7 @@ At any point during development, you can inspect the live state of all tasks, ap
 ├── .claude/settings.json            # Default Claude Code deny/ask safety rules
 ├── config/                          # Generic config schemas (repos, providers, execution, evidence)
 ├── scripts/                         # gate-check.sh, Python gate/YAML helpers, hooks/adf_hooks.py
-├── docs/                            # ROADMAP.md, ADRs (docs/decisions/), specs (docs/specs/)
+├── docs/                            # ROADMAP.md, ADRs (docs/decisions/), smoke tests
 ├── .adf/context/                    # Local, gitignored in-flight task state (created on setup)
 └── tests/                           # Automated shell & Python self-tests
 ```
@@ -308,9 +306,9 @@ Run the full automated test suite from the framework root:
 bash tests/run-tests.sh
 ```
 
-> Until a workspace has `.adf/venv` provisioned, point `ADF_PYTHON` at a Python 3.10+ environment with `PyYAML` installed (`requirements.txt`). All Python-backed gate and setup checks fail closed if the dependency is unavailable.
+> Until a workspace has `.adf/venv` provisioned, point `ADF_PYTHON` at a Python 3.10+ environment with `PyYAML` installed (`.agents/skills/setup/references/requirements.lock`). All Python-backed gate and setup checks fail closed if the dependency is unavailable.
 
-If you modify shared workspace source files (`AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `config/*.yaml`, `requirements.txt`, or `scripts/*`), refresh the bundled plugin payload before committing:
+If you modify shared workspace source files (`AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `config/*.yaml`, or `scripts/*`), refresh the bundled plugin payload before committing:
 
 ```bash
 python3 scripts/build-plugin-payload.py --write

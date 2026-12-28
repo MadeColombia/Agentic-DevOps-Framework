@@ -68,10 +68,10 @@ class HookTests(unittest.TestCase):
         self.git(path, "commit", "-m", "init")
         return path
 
-    def prepare(self, repos, refresh=False, replace_legacy=False):
+    def prepare(self, repos, refresh=False):
         """Preview, apply, and verify preparation with the requested hook targets."""
         plan, desired = prepare_workspace.make_plan(
-            self.workspace, PLUGIN, "inside", ("github-copilot",), refresh, tuple(repos), replace_legacy
+            self.workspace, PLUGIN, "inside", ("github-copilot",), refresh, tuple(repos)
         )
         prepare_workspace.apply_plan(self.workspace, plan, desired)
         prepare_workspace.verify_prepared(self.workspace, plan)
@@ -143,12 +143,6 @@ class HookTests(unittest.TestCase):
         self.assertEqual(legacy_hook.read_text(encoding="utf-8"), legacy_text)
         self.assertEqual(actions[("missing", "*")]["action"], "skip")
         self.assertEqual(actions[("workspace", "*")]["action"], "skip")
-        replaced = self.prepare(["workspace/legacy"], replace_legacy=True)
-        self.assertEqual(
-            {item["hook"]: item["action"] for item in replaced["hooks"]},
-            {"pre-commit": "replace-legacy", "pre-push": "unchanged"},
-        )
-        self.assertIn("v2", legacy_hook.read_text(encoding="utf-8"))
         edited = hooks / "pre-commit"
         edited.write_text(edited.read_text(encoding="utf-8") + "# local edit\n", encoding="utf-8")
         plan = self.prepare(["workspace/app"], refresh=True)

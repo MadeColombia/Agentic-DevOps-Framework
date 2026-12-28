@@ -10,8 +10,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-VERIFIER = ROOT / ".agents" / "skills" / "setup" / "scripts" / "verify-setup.sh"
-PYTHON_VERIFIER = VERIFIER.with_name("verify_setup.py")
+PYTHON_VERIFIER = ROOT / ".agents" / "skills" / "setup" / "scripts" / "verify_setup.py"
 
 
 class VerifySetupTests(unittest.TestCase):
@@ -39,17 +38,12 @@ class VerifySetupTests(unittest.TestCase):
         for name in ("repos", "providers", "execution", "evidence"):
             (config / f"{name}.yaml").write_text("{}\n", encoding="utf-8")
 
-    def run_verifier(self, workspace=None, verifier=None, direct=False):
-        """Execute the actual shell entry point with the selected interpreter."""
+    def run_verifier(self, workspace=None, verifier=None, direct=True):
+        """Execute verify_setup.py with the selected interpreter."""
         env = os.environ.copy()
-        env["ADF_PYTHON"] = sys.executable
         env["ADF_FRAMEWORK_DIR"] = str(ROOT)
-        command = (
-            [sys.executable, str(PYTHON_VERIFIER)]
-            if direct else [env.get("ADF_TEST_BASH", "bash"), str(verifier or VERIFIER)]
-        )
         return subprocess.run(
-            [*command, "--workspace", str(workspace or self.workspace)],
+            [sys.executable, str(verifier or PYTHON_VERIFIER), "--workspace", str(workspace or self.workspace)],
             text=True,
             capture_output=True,
             env=env,
@@ -105,7 +99,7 @@ class VerifySetupTests(unittest.TestCase):
         else:
             link.symlink_to(target, target_is_directory=True)
             self.addCleanup(link.unlink)
-        result = self.run_verifier(workspace, link / "scripts" / "verify-setup.sh")
+        result = self.run_verifier(workspace, link / "scripts" / "verify_setup.py")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("LOCAL SETUP CHECK PASS", result.stdout)
 
@@ -121,14 +115,13 @@ class VerifySetupTests(unittest.TestCase):
         self.assertIn(".mcp.json JSON error", result.stdout)
         self.assertNotIn("LOCAL SETUP CHECK PASS", result.stdout)
 
-    def test_documentation_sources_accept_legacy_and_multiple(self):
-        """Accept existing single-source configurations and selected source lists."""
+    def test_documentation_sources_accept_empty_or_multiple_sources(self):
+        """Accept empty and multi-source docs.sources configurations."""
         for docs in (
-            "  type: confluence\n  space_key: TEAM\n",
-            "  type: ''\n  space_key: ''\n  sources:\n"
+            "  sources:\n"
             "    - type: confluence\n      space_key: TEAM\n"
             "    - type: repo-docs\n      space_key: docs\n",
-            "  type: none\n  space_key: ''\n  sources: []\n",
+            "  sources: []\n",
         ):
             with self.subTest(docs=docs):
                 (self.workspace / "config" / "providers.yaml").write_text(
@@ -139,10 +132,9 @@ class VerifySetupTests(unittest.TestCase):
                 self.assertIn("documentation sources are unambiguous", result.stdout)
 
     def test_invalid_documentation_sources_block_readiness(self):
-        """Reject conflicting, unknown, malformed, or repeated selections."""
+        """Reject legacy keys, unknown types, malformed entries, or repeated selections."""
         for docs in (
-            "  type: confluence\n  space_key: TEAM\n  sources:\n"
-            "    - type: repo-docs\n      space_key: docs\n",
+            "  type: confluence\n  space_key: TEAM\n",
             "  sources: invalid\n",
             "  sources:\n    - type: none\n      space_key: docs\n",
             "  sources:\n    - type: confluence\n      space_key: ''\n",

@@ -53,7 +53,7 @@ Inspect `target_task.task_stage` (plus `context.md` / `progress.md`) and chain a
 | `WAITING_FOR_INFO` (`ON_HOLD`) | Invoke `understand-and-plan` Step 1b: check planner comments for answers to `blocking_questions` in `spec.md`. If answered (or user provides the decision), move planner back to `in_progress`, update `spec.md`, and continue to Gate 1; otherwise remind the user it is still waiting and ask if they already know how to proceed. |
 | `AWAITING_GATE_1` (`approval_gate_1: PENDING`) | Present `spec.md` for **Approval Gate 1**. The moment the user approves, mark Gate 1 `APPROVED` and **immediately continue into `develop-and-validate`** in the same turn. |
 | `IN_DEVELOPMENT` (`approval_gate_1: APPROVED`) | Invoke `develop-and-validate` inside the task's isolated worktree (autonomous fix loop up to `fix_loop.max_attempts`, context alignment check, local commits, evidence gate). Once `check-evidence.sh` passes, **immediately continue into `deliver`**. |
-| `DELIVERING` (`current_phase: deliver`) | Invoke `deliver` (context & 9-point doc review, spec promotion, **Approval Gate 2**, push, PR creation, planner → `ready_for_review`, final summary including all autonomous fixes). |
+| `DELIVERING` (`current_phase: deliver`) | Invoke `deliver` (selective user-approved 9-point doc review, **Approval Gate 2**, push, PR creation + full spec/findings PR comment, worktree cleanup, planner → `ready_for_review`, final summary including all autonomous fixes). |
 | `COMPLETED` with new PR review comments | Move planner back to `in_progress` and `spec.md` `task_stage: IN_DEVELOPMENT`, then invoke `deliver` Step 6 (PR Review Feedback Loop) inside the existing worktree. |
 
 Always **stop for user input** only at:

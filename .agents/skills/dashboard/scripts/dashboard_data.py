@@ -1,7 +1,7 @@
 """Read-only collector that summarizes agentic development state for the dashboard.
 
 Everything here only reads files the framework skills already write (`config/*.yaml`,
-`context/tasks/<id>/{context,spec,progress}.md`, `.adf/*.json`) plus read-only Git queries.
+`.adf/context/tasks/<id>/{context,spec,progress}.md`, `.adf/*.json`) plus read-only Git queries.
 Nothing is written, no workspace code is executed, and secret-looking text is redacted.
 """
 
@@ -359,7 +359,7 @@ def derive_road_and_guidance(
     if stage == "gate1":
         return (
             "gate1",
-            f"Review context/tasks/{task_id}/spec.md. No code can be changed until you approve Approval Gate 1.",
+            f"Review .adf/context/tasks/{task_id}/spec.md. No code can be changed until you approve Approval Gate 1.",
             f"I approve Gate 1 for {task_id}. Proceed to develop-and-validate.",
         )
     if stage == "gate2":
@@ -378,7 +378,7 @@ def derive_road_and_guidance(
         return (
             "fix_loop",
             f"Automated fix loop reached its {facts['fix_attempts']}/{facts['max_attempts']} retry budget. Inspect the Fix Loop Log and guide the next step.",
-            f"Review context/tasks/{task_id}/progress.md fix loop failures and propose options before retrying {task_id}",
+            f"Review .adf/context/tasks/{task_id}/progress.md fix loop failures and propose options before retrying {task_id}",
         )
     if state["kind"] == "testing":
         return (
@@ -660,25 +660,19 @@ def collect_repos(workspace: Path, repos_cfg: Dict[str, Any], tasks: List[Dict[s
 
 
 def normalize_docs_sources(docs_cfg: Any) -> List[Dict[str, str]]:
-    """Extract configured documentation sources from either list or legacy format."""
+    """Extract configured documentation sources from docs.sources."""
     if not isinstance(docs_cfg, dict):
         return []
     sources = docs_cfg.get("sources")
+    if not isinstance(sources, list):
+        return []
     result: List[Dict[str, str]] = []
-    if isinstance(sources, list) and sources:
-        for item in sources[:20]:
-            if isinstance(item, dict) and item.get("type") and item.get("type") != "none":
-                result.append({
-                    "type": str(item.get("type") or ""),
-                    "space_key": str(item.get("space_key") or ""),
-                })
-        return result
-    legacy_type = str(docs_cfg.get("type") or "")
-    if legacy_type and legacy_type != "none":
-        result.append({
-            "type": legacy_type,
-            "space_key": str(docs_cfg.get("space_key") or ""),
-        })
+    for item in sources[:20]:
+        if isinstance(item, dict) and item.get("type") and item.get("type") != "none":
+            result.append({
+                "type": str(item.get("type") or ""),
+                "space_key": str(item.get("space_key") or ""),
+            })
     return result
 
 
@@ -781,11 +775,7 @@ def collect(workspace: Path, now: Optional[datetime] = None) -> Dict[str, Any]:
     context_dir = context_cfg.get("directory")
     if not (isinstance(context_dir, str) and context_dir.strip()
             and not Path(context_dir).is_absolute() and ".." not in Path(context_dir).parts):
-        context_dir = (
-            "context"
-            if not (workspace / ".adf" / "context").exists() and (workspace / "context" / "tasks").is_dir()
-            else ".adf/context"
-        )
+        context_dir = ".adf/context"
     required = string_list(evidence_cfg.get("required"))
     optional = string_list(evidence_cfg.get("optional"))
 

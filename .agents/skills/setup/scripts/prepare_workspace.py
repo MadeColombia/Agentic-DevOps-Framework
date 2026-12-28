@@ -18,7 +18,6 @@ RUNTIMES = ("claude-code", "github-copilot")
 LAYOUTS = ("inside", "alongside", "single-repo", "custom")
 HOOK_NAMES = ("pre-commit", "pre-push")
 HOOK_MARKER = "# Agentic DevOps Framework hook shim v2"
-LEGACY_HOOK_MARKER = "Agentic DevOps Framework hook shim"
 IGNORE_BEGIN = "# BEGIN Agentic DevOps Framework"
 IGNORE_END = "# END Agentic DevOps Framework"
 
@@ -141,16 +140,7 @@ def ignored_content(existing: bytes, layout: str, paths: list) -> bytes:
         existing_block = text[start:end + len(IGNORE_END)]
     else:
         existing_block = ""
-    entries = [
-        ".adf/",
-        ".adf/context/",
-        ".adf/worktrees/",
-        ".adf/venv/",
-        ".adf/managed-files.json",
-        ".adf/setup-state.json",
-        ".adf/uninstall-preview.json",
-        ".claude/worktrees/",
-    ]
+    entries = [".adf/"]
     if layout == "inside":
         entries.append("workspace/")
     if layout in ("single-repo", "custom"):
@@ -192,7 +182,7 @@ def git_value(repo: Path, *args: str) -> tuple:
     return result.returncode, result.stdout.strip()
 
 
-def plan_hooks(workspace: Path, repos: tuple, managed: dict, refresh: bool, replace_legacy: bool) -> list:
+def plan_hooks(workspace: Path, repos: tuple, managed: dict, refresh: bool) -> list:
     """Classify each explicitly named repository's hooks without modifying anything."""
     entries = []
 
@@ -253,12 +243,6 @@ def plan_hooks(workspace: Path, repos: tuple, managed: dict, refresh: bool, repl
                         entry.update(action="skip", reason="an explicit refresh is required", after=None)
                     else:
                         entry["action"] = "update"
-                elif LEGACY_HOOK_MARKER in text:
-                    if replace_legacy:
-                        entry["action"] = "replace-legacy"
-                    else:
-                        entry.update(action="skip", after=None,
-                                     reason="legacy installer hook found; confirm replacement with --replace-legacy-hooks")
                 else:
                     entry.update(action="skip", after=None,
                                  reason="existing hook is not framework-managed; integrate it manually")
@@ -280,7 +264,7 @@ def write_hook(entry: dict, content: bytes) -> None:
 
 
 def make_plan(workspace: Path, plugin: Path, layout: str, runtimes: tuple, refresh: bool,
-              hook_repos: tuple = (), replace_legacy: bool = False) -> tuple:
+              hook_repos: tuple = ()) -> tuple:
     """Build a read-only, fingerprinted preview and its desired file contents."""
     if not workspace.is_dir() or is_link(workspace):
         raise ValueError("the workspace must be an existing, non-linked directory")
@@ -355,9 +339,9 @@ def make_plan(workspace: Path, plugin: Path, layout: str, runtimes: tuple, refre
         else:
             missing_directories.append(directory.as_posix())
     manifest_path = check_path(workspace, MANIFEST)
-    hooks = plan_hooks(workspace, hook_repos, state["hooks"], refresh, replace_legacy)
+    hooks = plan_hooks(workspace, hook_repos, state["hooks"], refresh)
     changes = bool(operations or missing_directories or any(
-        item["action"] in ("create", "update", "replace-legacy")
+        item["action"] in ("create", "update")
         or (item["action"] == "unchanged" and item["path"] not in state["hooks"])
         for item in hooks
     ))
@@ -433,7 +417,7 @@ def apply_plan(workspace: Path, plan: dict, desired: dict) -> None:
         if operation["action"] != "append-ignore":
             state["files"][operation["path"]] = operation["after"]
     for entry in plan["hooks"]:
-        if entry["action"] in ("create", "update", "replace-legacy"):
+        if entry["action"] in ("create", "update"):
             write_hook(entry, hook_shim(workspace, entry["hook"]))
             state["hooks"][entry["path"]] = entry["after"]
         elif entry["action"] == "unchanged":
@@ -453,7 +437,7 @@ def verify_prepared(workspace: Path, plan: dict) -> None:
         if not path.is_file() or digest(path.read_bytes()) != operation["after"]:
             raise ValueError(f"prepared file failed verification: {path}")
     for entry in plan["hooks"]:
-        if entry["action"] in ("create", "update", "replace-legacy", "unchanged"):
+        if entry["action"] in ("create", "update", "unchanged"):
             hook = Path(entry["path"])
             if is_link(hook) or not hook.is_file() or digest(hook.read_bytes()) != entry["after"]:
                 raise ValueError(f"installed hook failed verification: {hook}")
@@ -479,7 +463,7 @@ def verify_prepared(workspace: Path, plan: dict) -> None:
             raise ValueError(f"runtime discovery file is missing: {path}")
     ignore = check_path(workspace, ignore_file(workspace, plan["layout"]))
     ignore_lines = ignore.read_text(encoding="utf-8").splitlines() if ignore.is_file() else []
-    if not ignore.is_file() or (".adf/" not in ignore_lines and ".adf/context/" not in ignore_lines):
+    if not ignore.is_file() or ".adf/" not in ignore_lines:
         raise ValueError(f"workspace .adf ignore entry is missing: {ignore}")
 
 
@@ -492,8 +476,6 @@ def main() -> int:
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--hooks", nargs="+", default=[], metavar="REPO",
                         help="Git repository roots that should receive the policy hooks")
-    parser.add_argument("--replace-legacy-hooks", action="store_true",
-                        help="replace hook shims written by the retired installer")
     parser.add_argument("--apply", metavar="APPROVED_PREVIEW_HASH")
     args = parser.parse_args()
     try:
@@ -501,7 +483,7 @@ def main() -> int:
         runtimes = tuple(sorted(set(args.runtimes)))
         plan, desired = make_plan(
             workspace, PLUGIN, args.layout, runtimes, args.refresh,
-            tuple(dict.fromkeys(args.hooks)), args.replace_legacy_hooks,
+            tuple(dict.fromkeys(args.hooks)),
         )
         preview_hash = digest(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode("utf-8"))
         if args.apply:
@@ -511,7 +493,7 @@ def main() -> int:
             verify_prepared(workspace, plan)
             print("WORKSPACE PREPARED; framework configuration and readiness are not yet verified.")
             if args.hooks:
-                installed = sum(item["action"] in ("create", "update", "replace-legacy") for item in plan["hooks"])
+                installed = sum(item["action"] in ("create", "update") for item in plan["hooks"])
                 print(f"HOOKS: {installed} written; enforcement is not verified until a protected-branch commit is blocked.")
                 for item in plan["hooks"]:
                     if item["action"] == "skip":

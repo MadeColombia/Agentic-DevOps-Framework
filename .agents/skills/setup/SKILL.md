@@ -5,7 +5,7 @@ description: Run an interactive setup interview to configure providers, MCP serv
 
 # setup (Phase 1 — Setup & Configure)
 
-Use this skill to prepare and configure the Agentic DevOps Framework for a team workspace or an individual developer's machine. Workspaces created by the removed legacy installer are treated as conflicts, not migrated silently. Never run the legacy bootstrap installer from the plugin. The legacy path remains available for existing bootstrapped workspaces.
+Use this skill to prepare and configure the Agentic DevOps Framework for a team workspace or an individual developer's machine.
 
 ## Hard Rules
 
@@ -38,7 +38,7 @@ Present your evidence-based recommendation and offer choices:
   2. **Start all over** — run `scripts/setup_state.py reset --workspace <target>` (if `.adf/managed-files.json` exists in `<target>`, run the surgical uninstall flow below first so partial framework files are removed after human confirmation, then restart at `Q2`).
 - **If `status` is `"complete"`**: Report that setup is already complete, show the current configuration summary, and offer **2 options**:
   1. **Make changes** — jump directly to the `Q#` they want to update (or preview a `--refresh` of unmodified framework files).
-  2. **Delete the framework** — ask whether to remove or keep **Claude Code** and/or **GitHub Copilot** runtime/MCP files (`--keep-runtimes`), run `scripts/uninstall_workspace.py --workspace <target> [--keep-runtimes ...]` without `--apply` to preview surgical framework-only deletions and shared-file edits (project files and promoted specs are never erased), confirm in chat, and inform the developer that `--apply <preview_hash>` opens a **native OS human confirmation dialog** (or `/dev/tty` code) that only the human can approve.
+  2. **Delete the framework** — ask whether to remove or keep **Claude Code** and/or **GitHub Copilot** runtime/MCP files (`--keep-runtimes`), run `scripts/uninstall_workspace.py --workspace <target> [--keep-runtimes ...]` without `--apply` to preview surgical framework-only deletions and shared-file edits (project files and repository docs/context are never erased), confirm in chat, and inform the developer that `--apply <preview_hash>` opens a **native OS human confirmation dialog** (or `/dev/tty` code) that only the human can approve.
 - **If `status` is `"fresh"`**: Save `scripts/setup_state.py save --workspace <target> --step target_selected` and advance to `Q2`.
 
 ### `Q2` — Choose Workspace Layout
@@ -66,7 +66,7 @@ Portable hooks (`pre-commit`, `pre-push`) work across all 4 layouts whenever pro
 Detect Python 3.10+ without changing the machine; accept any compatible version without silent upgrades. Warn if Python 3.10 is detected (upstream security EOL) while allowing it to continue. Only if Python 3.10+ is unavailable: explain that an isolated Python environment is needed, recommend a tested/supported version (without claiming untested versions or assuming a Python LTS exists), describe the trusted installer and system changes, and obtain separate explicit confirmation before installing it. Never install Python silently. If unavailable, declined, or unsuccessful, report the blocker and stop. Save `python_checked` via `setup_state.py`.
 
 ### `Q6` — Review Dry-Run Preview & Confirm Workspace Preparation
-1. Run bundled `scripts/prepare_workspace.py` with `--workspace`, `--layout`, `--runtimes` (`claude-code`, `github-copilot`), and `--hooks <repo-root> ...` when requested, **without `--apply`**. Display all planned file operations, directories, ignore additions, managed-state file, preserved files, conflicts, and per-repo hook actions (`create`, `update`, `unchanged`, `replace-legacy`, `skip`). If conflicts exist, explain them and stop (a refresh requires explicit request + `--refresh`; replacing retired-installer hooks requires separate confirmation + `--replace-legacy-hooks`).
+1. Run bundled `scripts/prepare_workspace.py` with `--workspace`, `--layout`, `--runtimes` (`claude-code`, `github-copilot`), and `--hooks <repo-root> ...` when requested, **without `--apply`**. Display all planned file operations, directories, ignore additions, managed-state file, preserved files, conflicts, and per-repo hook actions (`create`, `update`, `unchanged`, `skip`). If conflicts exist, explain them and stop (a refresh requires explicit request + `--refresh`).
 2. Explain that confirming writes workspace-owned files and creates/verifies `<workspace>/.adf/venv` (downloading hash-verified `PyYAML` wheels via isolated `pip` without overwriting existing/incomplete environments), listing any hook files to be written. Ask for explicit confirmation; if declined, stop without changing the workspace.
 3. On approval, run `prepare_workspace.py` with `--apply <preview_hash>` (re-preview if hash changed), run `scripts/provision_python.py --workspace <workspace> --confirmed` (stopping if provisioning fails without deleting user files), save `workspace_prepared` via `setup_state.py`, report **workspace prepared** (do **not** yet claim **framework ready**), and continue to `Q7` using `<workspace>/.adf/venv` (`Scripts/python.exe` on Windows or `bin/python` on Unix; or `ADF_PYTHON` on legacy workspaces).
 
@@ -138,7 +138,7 @@ Save `project_selected` via `setup_state.py`.
 - **When `Confluence` and/or `Azure Wiki` was selected in `Q9`**:
   - *When the docs MCP (`atlassian` / `azure-devops`) is connected*: Query accessible spaces/wikis (`KEY — Name`) from the already-signed-in MCP and present them as a selectable question list so the developer picks their space(s).
   - *Fallback ONLY if that docs MCP was skipped in `Q12` or offline in `Q10`*: Ask for the Space Key referencing `README.md#how-to-find-your-project--space-keys`.
-- Auto-populate `git.org` from the connected GitHub / Azure DevOps MCP or `detect_repo.py --print-remote-meta` (never ask for `git.org` unless neither MCP nor a Git remote exists). Save documentation sources in `docs.sources` (`[{type, space_key}]`) with legacy `docs.type` and `docs.space_key` empty (preserving an existing legacy single-source form if unchanged; use `docs.type: none` with empty `space_key` and empty `docs.sources` when `None` was chosen; never populate both forms). Write `config/providers.yaml` and save `docs_space_selected` via `setup_state.py`.
+- Auto-populate `git.org` from the connected GitHub / Azure DevOps MCP or `detect_repo.py --print-remote-meta` (never ask for `git.org` unless neither MCP nor a Git remote exists). Save documentation sources in `docs.sources` (`[{type, space_key}]`, or `[]` when `None` was chosen). Write `config/providers.yaml` and save `docs_space_selected` via `setup_state.py`.
 
 ### `Q15` — Confirm Execution & Gate Policies (`config/execution.yaml`)
 Show a concise summary of the safety defaults (`approvals.plan_before_code: true`, `approvals.before_pr: true`, `deploy.automatic: false`, `git.protect_default_branch: true`, `fix_loop.max_attempts: 5`) and ask to **Keep defaults *(Recommended)*** or customize. Save `policies_configured` via `setup_state.py`.

@@ -2,7 +2,7 @@
 """Preview and surgically remove framework-owned files while preserving all project content.
 
 Safety guarantees:
-  1. Never deletes project source, docs/specs/*.md, non-empty user folders, or pre-existing files.
+  1. Never deletes project source, repository docs/context, non-empty user folders, or pre-existing files.
   2. Surgically edits shared files (.gitignore, .git/info/exclude, .mcp.json, .vscode/mcp.json,
      modified .claude/settings.json) to strip only framework entries while keeping user settings.
   3. Supports `--keep-runtimes claude-code github-copilot` so users can keep runtime/MCP configs.
@@ -368,7 +368,7 @@ def build_uninstall_plan(workspace: Path, keep_runtimes: Tuple[str, ...]) -> Tup
 
         current_digest = digest(target.read_bytes())
         # Protect files that developers commonly repurpose for project content if modified.
-        if relative in ("requirements.txt", "AGENTS.md", "CLAUDE.md") and current_digest != recorded_digest:
+        if relative in ("AGENTS.md", "CLAUDE.md") and current_digest != recorded_digest:
             preserved.append(f"{relative}: modified since setup; preserved to protect project content")
             continue
 
@@ -483,8 +483,8 @@ def build_uninstall_plan(workspace: Path, keep_runtimes: Tuple[str, ...]) -> Tup
             continue
         delete_hooks.append({"path": hook_str, "before": digest(raw_hook)})
 
-    # Framework-owned runtime state tree (.adf, including .adf/context).
-    # Never delete top-level context/ or docs/, which belong to uploaded repository docs/specs.
+    # Framework-owned runtime state tree (.adf, including .adf/context and .adf/worktrees).
+    # Never delete top-level context/ or docs/, which belong to uploaded repository docs/context.
     for tree_name in (".adf",):
         tree_path = check_within(workspace, Path(tree_name))
         if tree_path.exists() and tree_path.is_dir():
@@ -642,8 +642,6 @@ def prune_empty_framework_dirs(workspace: Path) -> List[str]:
         Path(".vscode"),
         Path("config"),
         Path("scripts"),
-        Path("docs") / "specs",
-        Path("docs"),
         Path("workspace"),
     ]
     pruned: List[str] = []

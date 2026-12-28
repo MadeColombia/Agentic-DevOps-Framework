@@ -12,7 +12,7 @@ The framework must support the four existing layouts and multiple AI runtimes wi
 
 Distribute the setup skill and its assets as a Git-backed plugin. Setup explicitly confirms the workspace, layout, runtimes, optional hooks, and proposed changes before preparing workspace-owned files. Preserve existing project files and hooks, report conflicts, and distinguish workspace preparation from verified framework readiness.
 
-Use an isolated, managed Python environment with a pinned, integrity-checked PyYAML dependency for framework helpers. Existing provider, approval, and evidence policies remain in force. The supported client paths and acceptance evidence are specified in the [marketplace setup plan](../marketplace-first-workspace-setup-plan.md).
+Use an isolated, managed Python environment with a pinned, integrity-checked PyYAML dependency for framework helpers. Existing provider, approval, and evidence policies remain in force. The verified client paths and acceptance evidence are recorded in [marketplace-smoke-tests.md](../marketplace-smoke-tests.md).
 
 ## Consequences
 

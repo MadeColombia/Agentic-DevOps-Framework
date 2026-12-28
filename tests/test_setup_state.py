@@ -86,7 +86,7 @@ class SetupStateTests(unittest.TestCase):
     def test_rejects_secrets_and_infers_existing_prepared_workspaces(self):
         """Block credentials in state data and infer state when setup-state.json is absent."""
         with self.assertRaisesRegex(ValueError, "credentials"):
-            self.state.save_step(self.workspace, "providers_configured", extra_data={"token": "ghp_secret123456"})
+            self.state.save_step(self.workspace, "docs_space_selected", extra_data={"token": "ghp_secret123456"})
 
         adf_dir = self.workspace / ".adf"
         adf_dir.mkdir()

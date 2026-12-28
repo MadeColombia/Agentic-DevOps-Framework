@@ -12,8 +12,7 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parent.parent
-DETECTOR = ROOT / ".agents" / "skills" / "setup" / "scripts" / "detect-repo.sh"
-PYTHON_DETECTOR = DETECTOR.with_name("detect_repo.py")
+PYTHON_DETECTOR = ROOT / ".agents" / "skills" / "setup" / "scripts" / "detect_repo.py"
 
 
 class DetectRepoTests(unittest.TestCase):
@@ -26,19 +25,12 @@ class DetectRepoTests(unittest.TestCase):
         self.repo = Path(self.temp.name)
         subprocess.run(["git", "init", "-b", "main", str(self.repo)], capture_output=True, check=True)
 
-    def run_detector(self, direct=False):
+    def run_detector(self, direct=True):
         """Invoke the public detector with the selected interpreter."""
-        env = os.environ.copy()
-        env["ADF_PYTHON"] = sys.executable
-        command = (
-            [sys.executable, str(PYTHON_DETECTOR)]
-            if direct else [env.get("ADF_TEST_BASH", "bash"), str(DETECTOR)]
-        )
         return subprocess.run(
-            [*command, str(self.repo)],
+            [sys.executable, str(PYTHON_DETECTOR), str(self.repo)],
             text=True,
             capture_output=True,
-            env=env,
             check=False,
         )
 

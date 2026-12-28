@@ -73,22 +73,15 @@ def git_check(workspace: Path, *arguments: str) -> bool:
 
 
 def validate_documentation_sources(value: object) -> None:
-    """Reject ambiguous documentation configuration without exposing its contents."""
+    """Reject invalid or duplicate documentation sources without exposing contents."""
     if not isinstance(value, dict):
         raise ValueError("docs must be a mapping")
-    legacy_type = value.get("type", "")
-    legacy_space = value.get("space_key", "")
+    unexpected = set(value) - {"sources"}
+    if unexpected:
+        raise ValueError("docs must configure sources via docs.sources")
     sources = value.get("sources", [])
-    if not isinstance(legacy_type, str) or not isinstance(legacy_space, str):
-        raise ValueError("legacy documentation type and space_key must be strings")
-    if legacy_type not in ("", "none", "confluence", "repo-docs", "azure-wiki"):
-        raise ValueError("unsupported legacy documentation source")
     if not isinstance(sources, list):
         raise ValueError("docs.sources must be a list")
-    if sources and (legacy_type or legacy_space):
-        raise ValueError("choose either legacy documentation settings or docs.sources")
-    if not sources and legacy_type in ("", "none") and legacy_space:
-        raise ValueError("documentation space_key requires a selected source")
     seen = set()
     for source in sources:
         if not isinstance(source, dict) or set(source) != {"type", "space_key"}:

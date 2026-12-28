@@ -1,9 +1,7 @@
-# Saved task and repo context (internal data)
-context/
+# Local framework state, virtual environment, task context, and worktrees
 .adf/
 
-# Claude Code worktrees and local settings
-.claude/worktrees/
+# Local Claude Code settings
 .claude/settings.local.json
 
 # Python bytecode

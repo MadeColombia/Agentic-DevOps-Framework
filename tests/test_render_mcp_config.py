@@ -10,8 +10,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-RENDERER = ROOT / ".agents" / "skills" / "setup" / "scripts" / "render-mcp-config.sh"
-PYTHON_RENDERER = RENDERER.with_name("render_mcp_config.py")
+PYTHON_RENDERER = ROOT / ".agents" / "skills" / "setup" / "scripts" / "render_mcp_config.py"
 
 
 class RenderMcpConfigTests(unittest.TestCase):
@@ -23,18 +22,13 @@ class RenderMcpConfigTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
 
-    def run_renderer(self, runtime, *extra, catalog=None, direct=False):
+    def run_renderer(self, runtime, *extra, catalog=None, direct=True):
         """Invoke the renderer with the framework Python interpreter."""
         env = os.environ.copy()
-        env["ADF_PYTHON"] = sys.executable
         if catalog is not None:
             env["ADF_MCP_CATALOG"] = str(catalog)
-        command = (
-            [sys.executable, str(PYTHON_RENDERER)]
-            if direct else [env.get("ADF_TEST_BASH", "bash"), str(RENDERER)]
-        )
         return subprocess.run(
-            [*command, "--runtime", runtime, "--providers", "atlassian,github,azure-devops", *map(str, extra)],
+            [sys.executable, str(PYTHON_RENDERER), "--runtime", runtime, "--providers", "atlassian,github,azure-devops", *map(str, extra)],
             env=env, text=True, capture_output=True, check=False,
         )
 

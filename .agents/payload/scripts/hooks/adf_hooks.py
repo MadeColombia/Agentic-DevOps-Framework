@@ -35,12 +35,7 @@ class Framework:
         if not self.gates.is_file():
             raise HookBlocked(f"could not locate {self.gates}; run setup or set ADF_FRAMEWORK_DIR")
         self.config = Path(os.environ.get("ADF_CONFIG_DIR") or self.root / "config")
-        if os.environ.get("ADF_CONTEXT_DIR"):
-            self.context = Path(os.environ["ADF_CONTEXT_DIR"])
-        else:
-            adf_ctx = self.root / ".adf" / "context"
-            legacy_ctx = self.root / "context"
-            self.context = legacy_ctx if (not adf_ctx.exists() and (legacy_ctx / "tasks").is_dir()) else adf_ctx
+        self.context = Path(os.environ.get("ADF_CONTEXT_DIR") or self.root / ".adf" / "context")
 
     def gate(self, mode, *args):
         """Run one gate and raise when it does not approve the action."""

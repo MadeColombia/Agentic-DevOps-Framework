@@ -82,7 +82,7 @@ class DashboardTests(unittest.TestCase):
             self.workspace / "config" / "providers.yaml",
             "issue_tracker:\n  type: jira\n  project_key: ADF\n"
             "git:\n  type: github\n  org: acme\n"
-            "docs:\n  type: ''\n  space_key: ''\n  sources:\n"
+            "docs:\n  sources:\n"
             "    - type: confluence\n      space_key: ENG\n"
             "    - type: repo-docs\n      space_key: docs\n",
         )

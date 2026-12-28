@@ -77,10 +77,10 @@ class PluginDistributionTests(unittest.TestCase):
         self.assertEqual(check.returncode, 0, check.stderr)
         payload = ROOT / ".agents" / "payload"
         required = (
-            "AGENTS.md", "CLAUDE.md", ".claude/settings.json", "requirements.txt",
+            "AGENTS.md", "CLAUDE.md", ".claude/settings.json",
             "config/evidence.yaml", "config/execution.yaml", "config/providers.yaml",
             "config/repos.yaml", "scripts/gate-check.sh", "scripts/gate_checks.py",
-            "scripts/run-python.sh", "scripts/run-gate-python.sh", "scripts/yaml_config.py",
+            "scripts/run-python.sh", "scripts/yaml_config.py",
             "scripts/hooks/adf_hooks.py",
         )
         for name in required:

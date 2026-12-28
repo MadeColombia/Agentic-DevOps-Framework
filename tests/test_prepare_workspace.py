@@ -96,9 +96,9 @@ class PrepareWorkspaceTests(unittest.TestCase):
         env["ADF_PYTHON"] = sys.executable
         env.pop("ADF_FRAMEWORK_DIR", None)
         bash = env.get("ADF_TEST_BASH", "bash")
-        renderer = self.root / ".agents" / "skills" / "setup" / "scripts" / "render-mcp-config.sh"
+        renderer = self.root / ".agents" / "skills" / "setup" / "scripts" / "render_mcp_config.py"
         rendered = subprocess.run(
-            [bash, str(renderer), "--runtime", "github-copilot", "--providers", "github"],
+            [sys.executable, str(renderer), "--runtime", "github-copilot", "--providers", "github"],
             env=env, text=True, capture_output=True, check=False,
         )
         self.assertEqual(rendered.returncode, 0, rendered.stderr)
@@ -146,7 +146,7 @@ class PrepareWorkspaceTests(unittest.TestCase):
                             self.assertFalse(prepare_workspace.is_link(copy))
                             self.assertEqual(copy.read_bytes(), source.read_bytes())
                 ignore = workspace / (".git/info/exclude" if layout in ("single-repo", "custom") else ".gitignore")
-                self.assertIn(".adf/context/", ignore.read_text(encoding="utf-8"))
+                self.assertIn(".adf/", ignore.read_text(encoding="utf-8").splitlines())
                 self.assertNotIn("context/", ignore.read_text(encoding="utf-8").splitlines())
                 self.assertIn(f'layout: "{layout}"', (workspace / "config" / "repos.yaml").read_text(encoding="utf-8"))
 

@@ -17,11 +17,8 @@ ASSETS = (
     "config/execution.yaml",
     "config/providers.yaml",
     "config/repos.yaml",
-    "requirements.txt",
     "scripts/gate-check.sh",
     "scripts/gate_checks.py",
-
-    "scripts/run-gate-python.sh",
     "scripts/run-python.sh",
     "scripts/yaml_config.py",
     "scripts/hooks/adf_hooks.py",

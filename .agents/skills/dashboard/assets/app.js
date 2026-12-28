@@ -29,7 +29,7 @@ const ROAD_STAGES = [
     badge: "2",
     role: "Agent Stage",
     title: "Understand & Plan",
-    desc: "Read ticket & docs, run readiness gate, and write technical spec.md.",
+    desc: "Prepare isolated worktree, read ticket & docs, run readiness gate, and write spec.md.",
     matchNodes: ["plan"],
     detours: [
       {
@@ -56,7 +56,7 @@ const ROAD_STAGES = [
     badge: "3",
     role: "Agent Stage",
     title: "Develop & Validate",
-    desc: "Create task branch/worktree, write code, run tests & collect evidence.",
+    desc: "Implement approved spec in worktree, run tests, autonomous fix loop & collect evidence.",
     matchNodes: ["develop", "validate"],
     detours: [
       {
@@ -80,7 +80,7 @@ const ROAD_STAGES = [
     badge: "G2",
     role: "Human Gate",
     title: "Gate 2 · Approve PR",
-    desc: "9-point docs review, spec promotion & your approval to open PR.",
+    desc: "Selective 9-point docs review, PR spec/findings comment & your approval to open PR.",
     isGate: true,
     matchNodes: ["gate2"],
     detours: [],
