@@ -165,6 +165,16 @@ def format_cli(state: Dict[str, Any]) -> str:
     ))
     if state.get("active_repos"):
         lines.append("Currently working on repo(s): %s" % ", ".join(state["active_repos"]))
+    active_sess = state.get("active_session") or {}
+    sess_parts = []
+    if active_sess.get("active_task"):
+        sess_parts.append("active=%s" % active_sess["active_task"])
+    if active_sess.get("parallel_tasks"):
+        sess_parts.append("parallel=%s" % ", ".join(active_sess["parallel_tasks"]))
+    if active_sess.get("parked_tasks"):
+        sess_parts.append("parked=%s" % ", ".join(active_sess["parked_tasks"]))
+    if sess_parts:
+        lines.append("Session focus: %s" % " | ".join(sess_parts))
     lines.append("Tasks: %d total | %d delivered | %d in progress | %d waiting on you | %d blocked | %d on hold | %d not started" % (
         summary["total"], summary["done"], summary["in_progress"], summary["waiting_you"],
         summary["blocked"], summary["on_hold"], summary["not_started"]))
@@ -183,9 +193,10 @@ def format_cli(state: Dict[str, Any]) -> str:
         total = len(task["evidence"]["required"])
         lines.append("  %s  %s" % (task["id"], task["title"]))
         lines.append("      stage: %s | status: %s" % (dashboard_data.STEPS[task["stage_index"]][1], task["status_label"]))
-        lines.append("      gates: G1 %s, G2 %s | evidence %d/%d | fix loop %d/%d | repo: %s | branch: %s" % (
+        bypass_tag = " (bypassed)" if task["fix_loop"].get("bypassed") else ""
+        lines.append("      gates: G1 %s, G2 %s | evidence %d/%d | fix loop %d/%d%s | repo: %s | branch: %s" % (
             "yes" if task["gate1"]["approved"] else "no", "yes" if task["gate2"]["approved"] else "no",
-            done, total, task["fix_loop"]["attempts"], task["fix_loop"]["max"],
+            done, total, task["fix_loop"]["attempts"], task["fix_loop"]["max"], bypass_tag,
             task["repo"] or "-", task["branch"] or "-"))
         if task["remaining"]:
             lines.append("      left to do: " + "; ".join(task["remaining"]))

@@ -234,6 +234,22 @@ def audit_rows(body: str) -> List[Dict[str, str]]:
     return rows
 
 
+def fix_log_entries(body: str) -> List[Dict[str, str]]:
+    """Return filled rows in the Fix Loop Log as structured entries."""
+    entries: List[Dict[str, str]] = []
+    for cells in table_rows(body, "Fix Loop Log"):
+        cells = (cells + ["", "", "", "", ""])[:5]
+        if any(cell and cell != "1" for cell in cells):
+            entries.append({
+                "attempt": cells[0],
+                "failure": cells[1],
+                "cause": cells[2],
+                "fix": cells[3],
+                "retest": cells[4],
+            })
+    return entries
+
+
 def fix_log_rows(body: str) -> int:
     """Count filled rows in the Fix Loop Log."""
     return sum(1 for cells in table_rows(body, "Fix Loop Log") if any(cells))
@@ -523,7 +539,8 @@ def build_task(task_dir: Path, name: str, required: List[str], optional: List[st
         "fix_loop": {"attempts": attempts, "max": max_attempts,
                      "bypassed": bypassed,
                      "total": prog_fm.get("total_fix_attempts") if isinstance(prog_fm.get("total_fix_attempts"), int) else attempts,
-                     "log_rows": fix_log_rows(prog["body"])},
+                     "log_rows": fix_log_rows(prog["body"]),
+                     "entries": fix_log_entries(prog["body"])},
         "evidence": {"required": required_view, "optional": optional_view, "missing": missing},
         "acceptance": {"context": ac_context, "evidence_table": ac_table},
         "remaining": remaining_steps(state["stage"], state["status"], missing, ac_context),

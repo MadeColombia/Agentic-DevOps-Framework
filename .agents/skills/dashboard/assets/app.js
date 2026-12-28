@@ -218,16 +218,18 @@ function briefSection(state) {
   const repos = state.repos || [];
   const activeNames = state.active_repos || [];
 
-  const setupTone = setup.status === "completed"
+  const isSetupReady = setup.status === "complete" || setup.status === "completed";
+  const isSetupInProgress = setup.status === "incomplete" || setup.status === "in_progress";
+  const setupTone = isSetupReady
     ? "ok"
-    : setup.status === "in_progress"
+    : isSetupInProgress
       ? "warn"
       : setup.prepared
         ? "info"
         : "warn";
-  const setupLabel = setup.status === "completed"
+  const setupLabel = isSetupReady
     ? "Framework Ready"
-    : setup.status === "in_progress"
+    : isSetupInProgress
       ? "Setup in progress" + (setup.next_question ? " · next " + setup.next_question : "")
       : setup.prepared
         ? "Workspace prepared"
@@ -235,6 +237,8 @@ function briefSection(state) {
 
   const hooksInstalled = (setup.hooks || []).filter((hk) => hk.installed).length;
   const hooksTotal = (setup.hooks || []).length;
+  const missingHooks = (setup.hooks || []).filter((hk) => !hk.installed);
+  const invalidMcps = (setup.mcp_configs || []).filter((cfg) => !cfg.valid);
 
   const trackerVal = tools.issue_tracker
     ? prettyService(tools.issue_tracker) + (tools.project_key ? " · " + tools.project_key : "")
@@ -285,17 +289,24 @@ function briefSection(state) {
       limits.gate2_required ? chip("ok", "Gate 2: PR approval") : null,
       limits.protect_default_branch ? chip("ok", "Protected default branch") : null,
       chip("info", "Fix budget: " + (limits.fix_loop_max_attempts || 5) + " tries")
-    )
+    ),
+    missingHooks.length
+      ? h("div", { class: "flag" },
+          "⚠ Hook shim missing or modified: "
+          + missingHooks.map((hk) => (hk.repo ? hk.repo + "/" : "") + hk.hook).join(", "))
+      : null
   );
 
   const servicesCard = h("article", { class: "brief-card" },
     h("div", { class: "brief-head" },
       h("h2", {}, "Connected Services & MCPs"),
-      (setup.pending_mcps || []).length
-        ? chip("warn", setup.pending_mcps.length + " MCP pending")
-        : mcpServers.length
-          ? chip("ok", mcpServers.length + " MCP configured")
-          : chip("warn", "No MCP config")
+      invalidMcps.length
+        ? chip("bad", invalidMcps.length + " invalid MCP JSON")
+        : (setup.pending_mcps || []).length
+          ? chip("warn", setup.pending_mcps.length + " MCP pending")
+          : mcpServers.length
+            ? chip("ok", mcpServers.length + " MCP configured")
+            : chip("warn", "No MCP config")
     ),
     h("div", { class: "kv-list" },
       h("div", { class: "kv-row" },
@@ -318,6 +329,10 @@ function briefSection(state) {
     (setup.pending_mcps || []).length
       ? h("div", { class: "flag" },
           "Pending MCP sign-in: " + setup.pending_mcps.join(", ") + " (re-run setup to connect)")
+      : null,
+    invalidMcps.length
+      ? h("div", { class: "flag" },
+          "⚠ Invalid MCP config JSON: " + invalidMcps.map((cfg) => cfg.file).join(", "))
       : null
   );
 
@@ -508,7 +523,7 @@ function workflowRoadSection(state, scopedTasks) {
         let badgeText = stage.badge;
 
         if (stage.isSetup) {
-          const ready = setupState.status === "completed";
+          const ready = setupState.status === "complete" || setupState.status === "completed";
           tone = ready ? "tone-done" : setupState.prepared ? "tone-active" : "";
           countText = ready ? "Ready" : (setupState.next_question || "Setup");
           badgeText = ready ? "✓" : "1";
@@ -550,7 +565,7 @@ function workflowRoadSection(state, scopedTasks) {
             h("div", { class: "road-card-desc" }, stage.desc),
             stage.isSetup
               ? h("div", { class: "muted-sm" },
-                  setupState.status === "completed"
+                  (setupState.status === "complete" || setupState.status === "completed")
                     ? ((state.repos || []).length + " repo(s) · layout: " + (setupState.layout || "configured"))
                     : "Run the setup skill to complete workspace configuration."
                 )
@@ -744,11 +759,27 @@ function meterBox(title, current, total, toneClass, helperText) {
   );
 }
 
-function taskCard(task) {
+function sessionChip(taskId, activeSession) {
+  if (!activeSession) return null;
+  if (activeSession.active_task === taskId) {
+    return h("span", { class: "chip chip-active" }, "★ Active task");
+  }
+  if ((activeSession.parallel_tasks || []).includes(taskId)) {
+    return chip("info", "Parallel task");
+  }
+  if ((activeSession.parked_tasks || []).includes(taskId)) {
+    return chip("warn", "Parked");
+  }
+  return null;
+}
+
+function taskCard(task, activeSession) {
   const req = task.evidence.required || [];
   const reqPassed = req.filter((e) => e.ok).length;
   const ac = task.acceptance.context || { checked: 0, total: 0 };
   const table = task.acceptance.evidence_table || { pass: 0, fail: 0, pending: 0 };
+  const fixLog = task.fix_loop.entries || [];
+  const fixBypassed = Boolean(task.fix_loop.bypassed);
 
   const details = h("details", {
     id: "task-" + task.id,
@@ -760,6 +791,7 @@ function taskCard(task) {
         h("div", { class: "task-title-group" },
           h("span", { class: "task-id-badge" }, task.id),
           task.title ? h("span", { class: "task-title" }, task.title) : null,
+          sessionChip(task.id, activeSession),
           chip(task.status),
           task.repo ? chip("info", task.repo) : null,
           task.branch ? h("code", {}, task.branch) : null
@@ -799,10 +831,12 @@ function taskCard(task) {
           "Fix-Loop Budget Used",
           task.fix_loop.attempts,
           task.fix_loop.max,
-          task.fix_loop.attempts >= task.fix_loop.max ? "meter-bad" : "",
-          task.fix_loop.attempts >= task.fix_loop.max
-            ? "Retry limit reached — waiting for your guidance"
-            : (task.fix_loop.max - task.fix_loop.attempts) + " automated retry attempt(s) remaining"
+          task.fix_loop.attempts >= task.fix_loop.max && !fixBypassed ? "meter-bad" : "",
+          fixBypassed
+            ? "Attempt cap bypassed with your approval (" + task.fix_loop.attempts + " attempt(s) logged)"
+            : task.fix_loop.attempts >= task.fix_loop.max
+              ? "Retry limit reached — waiting for your guidance"
+              : (task.fix_loop.max - task.fix_loop.attempts) + " automated retry attempt(s) remaining"
         )
       ),
       h("div", { class: "detail-cols" },
@@ -854,7 +888,7 @@ function taskCard(task) {
             task.flags.map((f) => h("div", { class: "flag" }, "⚠ " + f.text))
           )
         : null,
-      (task.timeline.length || task.audit.length)
+      (task.timeline.length || task.audit.length || fixLog.length)
         ? historyDrawer(task)
         : null
     )
@@ -869,13 +903,35 @@ function taskCard(task) {
 
 function historyDrawer(task) {
   const drawerKey = "hist-" + task.id;
+  const fixLog = task.fix_loop.entries || [];
   const drawer = h("details", {
     class: "history-drawer",
     open: openDrawers.has(drawerKey),
   },
     h("summary", {},
-      "Timeline & Approval Audit Trail (" + task.timeline.length + " milestone(s), " + task.audit.length + " log row(s))"
+      "Timeline, Fix Log & Approval Audit Trail ("
+      + task.timeline.length + " milestone(s), "
+      + fixLog.length + " fix attempt(s), "
+      + task.audit.length + " log row(s))"
     ),
+    fixLog.length
+      ? h("div", { class: "table-wrap" },
+          h("table", {},
+            h("thead", {}, h("tr", {}, h("th", {}, "Attempt"), h("th", {}, "Failure"), h("th", {}, "Root Cause"), h("th", {}, "Fix Applied"), h("th", {}, "Re-test"))),
+            h("tbody", {},
+              fixLog.map((row) =>
+                h("tr", {},
+                  h("td", {}, row.attempt),
+                  h("td", {}, row.failure),
+                  h("td", {}, row.cause),
+                  h("td", {}, row.fix),
+                  h("td", {}, row.retest)
+                )
+              )
+            )
+          )
+        )
+      : null,
     task.timeline.length
       ? h("div", { class: "table-wrap" },
           h("table", {},
@@ -912,14 +968,14 @@ function historyDrawer(task) {
   return drawer;
 }
 
-function tasksSection(tasks) {
+function tasksSection(tasks, activeSession) {
   return h("section", { class: "panel" },
     h("div", { class: "panel-head" },
       h("h2", {}, "Task Journeys (" + tasks.length + ")"),
       h("p", { class: "panel-sub" }, "Click any task card to inspect evidence progress bars, remaining steps, and its audit trail.")
     ),
     tasks.length
-      ? h("div", { class: "tasks-list" }, tasks.map(taskCard))
+      ? h("div", { class: "tasks-list" }, tasks.map((t) => taskCard(t, activeSession)))
       : h("div", { class: "empty-state" },
           selectedRepo !== "ALL" || selectedRoadNode
             ? "No tasks match the active filter."
@@ -973,7 +1029,7 @@ function render(state) {
     attentionSection(repoScopedTasks),
     workflowRoadSection(state, repoScopedTasks),
     worktreeTreeSection(state),
-    tasksSection(fullyFilteredTasks),
+    tasksSection(fullyFilteredTasks, state.active_session),
     flagsSection(state, fullyFilteredTasks)
   );
 }

@@ -398,6 +398,45 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(before_ws, snapshot_tree(self.workspace))
         self.assertEqual(before_repo, snapshot_tree(sibling_repo))
 
+    def test_active_session_bypassed_fix_loop_and_setup_complete_alignment(self):
+        """Verify active/parked/parallel session tags, bypassed fix-loop CLI output, and setup status alignment in app.js."""
+        self.populate_configs()
+        write_text(
+            self.workspace / "context" / "active-task.json",
+            json.dumps({
+                "active_task": "US-300",
+                "parallel_tasks": ["US-301"],
+                "parked_tasks": ["US-299"],
+            }),
+        )
+        write_text(
+            self.workspace / "context" / "tasks" / "US-300" / "spec.md",
+            "---\ntask_id: US-300\ntitle: Bypassed loop task\nrepo: api-service\n"
+            "branch_name: feature/US-300\napproval_gate_1: APPROVED\napproved_by: alice\n---\n",
+        )
+        write_text(
+            self.workspace / "context" / "tasks" / "US-300" / "progress.md",
+            "---\ntask_id: US-300\nrepo: api-service\nbranch: feature/US-300\n"
+            "current_phase: develop-and-validate\napproval_gate_1: APPROVED\n"
+            "fix_attempts: 4\nfix_loop_bypassed: true\nfix_loop_bypass_approved_by: alice\n"
+            "evidence:\n  lint_passed: true\n  unit_tests_passed: false\n---\n"
+            "## Fix Loop Log\n\n| Attempt | Failure | Root Cause | Fix Applied | Re-test |\n"
+            "|---|---|---|---|---|\n| 1 | pytest fail | bad mock | fixed mock | retry |\n",
+        )
+        state = dashboard_data.collect(self.workspace, now=self.now)
+        cli = serve.format_cli(state)
+        self.assertIn("Session focus: active=US-300 | parallel=US-301 | parked=US-299", cli)
+        self.assertIn("fix loop 4/3 (bypassed)", cli)
+        self.assertEqual(state["tasks"][0]["fix_loop"]["log_rows"], 1)
+        self.assertEqual(len(state["tasks"][0]["fix_loop"]["entries"]), 1)
+
+        app_js = (serve.ASSETS / "app.js").read_text(encoding="utf-8")
+        self.assertIn('setup.status === "complete"', app_js)
+        self.assertIn('setup.status === "incomplete"', app_js)
+        self.assertIn("task.fix_loop.bypassed", app_js)
+        self.assertIn("task.fix_loop.entries", app_js)
+        self.assertIn("state.active_session", app_js)
+
     def test_http_handler_enforces_get_only_csp_and_host_header(self):
         """Verify GET routes, CSP headers, 405 on write methods, and 403 on bad Host."""
         self.populate_configs()

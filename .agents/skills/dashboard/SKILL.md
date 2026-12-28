@@ -7,7 +7,7 @@ description: Open a strictly read-only local web dashboard (or a chat summary) s
 
 Use this skill when the developer wants to see the current state of the agentic workflow: which tasks exist, what phase each is in, what is waiting on them, what is left, and whether setup, MCPs, hooks and repositories are healthy.
 
-The dashboard only **reads** files the other skills already write (`config/*.yaml`, `context/tasks/<id>/{context,spec,progress}.md`, `.adf/*.json`) plus read-only Git queries. It never edits anything, never calls an issue tracker or other external service, and never executes workspace code.
+The dashboard only **reads** files the other skills already write (`config/*.yaml`, `.adf/context/tasks/<id>/{context,spec,progress}.md`, `.adf/*.json`) plus read-only Git queries. It never edits anything, never calls an issue tracker or other external service, and never executes workspace code.
 
 ## Hard Rules
 
@@ -33,7 +33,7 @@ The dashboard only **reads** files the other skills already write (`config/*.yam
 
 | Panel | Source |
 |---|---|
-| Overview, tasks, pipeline, left to do | `context/tasks/<id>/context.md`, `spec.md`, `progress.md` frontmatter and tables |
+| Overview, tasks, pipeline, left to do | `.adf/context/tasks/<id>/context.md`, `spec.md`, `progress.md` frontmatter and tables, plus `.adf/context/active-task.json` |
 | Needs your attention | Tasks waiting on Approval Gate 1/2, manual user testing, a reached fix-loop limit, or `ON_HOLD` |
 | Evidence & fix loop | `config/evidence.yaml` required/optional items, `progress.md` `evidence`, `fix_attempts`, `config/execution.yaml` `fix_loop.max_attempts` |
 | Audit trail & timeline | `progress.md` Approval & Audit Log, plus recorded approval timestamps |

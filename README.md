@@ -1,319 +1,340 @@
 # Agentic DevOps Framework
 
-A reusable, runtime-agnostic DevOps workflow framework for **Claude Code** and **GitHub Copilot**.
+A reusable DevOps workflow plugin for **Claude Code** and **GitHub Copilot (VS Code)** that takes engineering work from ticket to reviewed pull request — safely, consistently, and across one or multiple repositories.
 
-It guides engineering work from issue ticket to reviewed pull request through four phase skills — **`setup`**, **`understand-and-plan`**, **`develop-and-validate`**, and **`deliver`** — plus an optional **`orchestration`** coordinator and a read-only local **`dashboard`**, with deterministic safety gates enforced across runtimes.
-
-### Key Guarantees
-- **Mixed-runtime teams**: Developers on the same project can independently use **Claude Code**, **GitHub Copilot (VS Code)**, or both over the same shared `AGENTS.md`, `.agents/skills/`, and `config/*.yaml` contracts.
-- **Zero-touch plugin install**: Adding the plugin does **not** modify your workspace, start MCP servers, install Git hooks, or grant sibling repo access. Every workspace write is shown in a dry-run preview first and applied only after your explicit approval.
-- **Hard safety gates**: Plan approval before code (**Approval Gate 1**), protected default branches, required validation evidence checks, a 9-point documentation review, and PR approval (**Approval Gate 2**) — no automatic deployments.
-- **Zero committed secrets**: Configs and generated MCP files never contain API keys or tokens; authentication uses browser OAuth or local shell environment variables.
+- **Same workflow across runtimes**: Teammates can use Claude Code, GitHub Copilot, or both over the same shared `AGENTS.md`, `.agents/skills/`, and `config/*.yaml` contracts.
+- **Preview before every write**: Installing the plugin changes **zero files**. Every workspace file, hook, and doc update requires your approval first.
+- **Built-in human gates**: Plan approval before any code edits (**Gate 1**), automated validation + 5-try root-cause fix loop, selective user-approved doc updates, and PR approval (**Gate 2**) — never automatic deployments.
+- **Zero credentials in chat or files**: Authentication uses browser sign-in (or local OS environment variables set outside chat). No tokens are ever stored in `config/`, `.adf/`, or MCP files.
 
 ---
 
 ## Prerequisites
 
-- **Git** installed locally, with your AI client authorized to access the repositories you work with (never paste tokens or passwords into chat).
-- **Python 3.10 or newer** (`3.11+` recommended; Python `3.10` is accepted with an end-of-life security notice).
-  - You do **not** need to run `pip install` manually or install Ruby. During setup, the framework provisions an isolated `<workspace>/.adf/venv` virtual environment with a hash-verified `PyYAML` dependency after your confirmation.
-- **Node.js / `npx`** *(only if using the Azure DevOps stdio MCP server)*.
+- **Git** installed locally, with access to your target repositories.
+- **Python 3.10+** (`3.11+` recommended) — no manual `pip install` needed; `setup` creates an isolated `<workspace>/.adf/venv` automatically after your confirmation.
+- **Node.js / `npx`** *(only if you connect to Azure DevOps MCP)*.
 
 ---
 
-## Workspace Layout Options
+## Step-by-Step Setup
 
-Before running setup, decide how you want the framework arranged relative to your product repository (or repositories). During the `setup` interview, the agent inspects only your open target folder, explains what it sees, and recommends a layout — while always letting you choose any of the four options:
+### Step 1 — Install the Plugin
 
-| Layout | How It Works | Open Your Editor In | How Git Stays Clean | Best For |
-|---|---|---|---|---|
-| **`inside`** *(Layout A)* | Product repos are cloned inside `<framework-workspace>/workspace/<repo>`. | The framework workspace root | `.gitignore` ignores `workspace/` and `.adf/` (including `.adf/context/`) | Multi-repo stories managed from one self-contained coordinator folder |
-| **`alongside`** *(Layout B)* | The framework coordinator folder sits beside existing sibling repos (`../repo-a`, `../repo-b`). | The framework workspace root | `.gitignore` in the coordinator folder *(product repos untouched)* | Teams that already keep sibling repos checked out side by side |
-| **`single-repo`** *(Layout C)* | Framework entrypoints live directly inside one existing product repo root. | That product repository | `.git/info/exclude` hides framework files from `git status` without altering the repo's `.gitignore` | Single-repository projects where developers open the repo directly |
-| **`custom`** | Any nonstandard folder arrangement you confirm during setup. | Your chosen target folder | `.git/info/exclude` if the target has a `.git` directory, otherwise `.gitignore` | Monorepos or custom directory layouts that don't fit A, B, or C |
+Installing the plugin only makes the `setup` skill available in your AI tool — it does not touch your workspace until you run `setup`.
 
-### Directory Examples
+**Option A — Claude Code** *(v2.1.275+)*:
+```text
+/plugin install agentic-devops --marketplace MadeColombia/Agentic-DevOps-Framework
+```
+*(Or run `/plugin marketplace add https://github.com/MadeColombia/Agentic-DevOps-Framework.git`, then `/plugin` → install **`agentic-devops`**.)*
+
+**Option B — GitHub Copilot (VS Code)**:
+1. Enable `chat.plugins.enabled` (`true`) in VS Code settings ([VS Code Agent Plugins docs](https://code.visualstudio.com/docs/agent-customization/agent-plugins)).
+2. Open the Command Palette → **`Chat: Install Plugin from Source`** → enter:
+   ```text
+   https://github.com/MadeColombia/Agentic-DevOps-Framework.git
+   ```
+*(Once one teammate prepares a workspace with `github-copilot`, anyone opening that workspace in VS Code gets the skills, instructions, and `.vscode/mcp.json` automatically.)*
+
+---
+
+### Step 2 — Prepare Your Workspace (`Q1` – `Q6`)
+
+Open your target folder in Claude Code or VS Code and prompt:
 
 ```text
-# Layout A: inside                     # Layout B: alongside                  # Layout C: single-repo
-my-devops-workspace/                   parent-folder/                         my-product-repo/
-├── AGENTS.md / CLAUDE.md              ├── devops-workspace/  <-- open here   ├── src/
-├── .agents/skills/                    │   ├── AGENTS.md / CLAUDE.md          ├── docs/ (or context/)   (general repo
-├── config/*.yaml                      │   ├── .agents/skills/                │   └── repo-context.md    docs/context)
-├── .adf/context/     (gitignored)     │   ├── config/*.yaml                  ├── AGENTS.md / CLAUDE.md (excluded via
-└── workspace/        (gitignored)     │   └── .adf/context/  (gitignored)    ├── .agents/skills/        .git/info/exclude)
-    ├── service-api/                   ├── service-api/                       └── .adf/context/
-    └── web-frontend/                  └── web-frontend/
+Run the setup skill
 ```
 
-> **External repository access (`alongside` / `custom`)**: When product repositories live outside the workspace root, setup asks for explicit permission before running `repos.sh sync-settings` — adding registered repo paths to `permissions.additionalDirectories` in `.claude/settings.json` for **Claude Code**, and generating `<workspace>.code-workspace` **only** when **GitHub Copilot** (or **both**) is selected so VS Code opens the coordinator and all external repos together in one window.
+Setup asks **one plain-language question at a time** and saves every answer automatically:
+1. **Pick Target Folder (`Q1`)**: Recommends a folder based on what is open, opens the **native OS folder picker** whenever browsing for paths, and checks if an incomplete or completed setup already exists.
+2. **Choose Layout & Runtime (`Q2` – `Q3`)**: Pick your [workspace layout](#workspace-layouts) and **Claude Code**, **GitHub Copilot**, or **both**.
+3. **Optional Git Hooks & Python Check (`Q4` – `Q5`)**: Optionally attach `pre-commit` / `pre-push` branch & Gate 1 protection hooks to existing product Git repos, and verify Python 3.10+.
+4. **Approve Dry-Run Preview (`Q6`)**: Review every planned file, ignore rule, and hook before anything is written. On approval, setup writes workspace files and provisions `<workspace>/.adf/venv` (**`workspace prepared`**).
 
 ---
 
-## Step-by-Step Setup Guide
+### Step 3 — Connect Your Tools & Sign In Once (`Q7` – `Q16`)
 
-### Step 1 — Install the Framework Plugin
-
-Choose your AI coding tool below. Installing the plugin only makes the `setup` skill discoverable; it makes **no changes** to your files until you run `setup` and approve its preview.
-
-#### Option A: Claude Code
-1. Inside an active Claude Code session (v2.1.275+), add the marketplace and install the **`agentic-devops`** plugin in one step:
-   ```text
-   /plugin install agentic-devops --marketplace MadeColombia/Agentic-DevOps-Framework
-   ```
-   *(Or in two steps: `/plugin marketplace add https://github.com/MadeColombia/Agentic-DevOps-Framework.git` followed by `/plugin` → install **`agentic-devops`** from **`agentic-devops-framework`**. See [Claude Code plugin docs](https://code.claude.com/docs/en/plugins/install).)*
-2. Open Claude Code in the folder you want to prepare and prompt:
-   ```text
-   Run the setup skill
-   ```
-
-#### Option B: GitHub Copilot (VS Code)
-1. Enable Agent Plugins in VS Code settings (`chat.plugins.enabled`: `true`), subject to your organization's policy ([VS Code Agent Plugins docs](https://code.visualstudio.com/docs/agent-customization/agent-plugins)).
-2. Install the plugin from the Git repository using either method:
-   - **Command Palette**: Run **`Chat: Install Plugin from Source`** and enter:
-     ```text
-     https://github.com/MadeColombia/Agentic-DevOps-Framework.git
-     ```
-   - **Agent Customizations UI / Settings**: Open **`Chat: Open Customizations`** → **Plugins** → **`+`** and paste the URL above (or add `"MadeColombia/Agentic-DevOps-Framework"` to `chat.plugins.marketplaces`).
-3. Open your target workspace folder in VS Code and ask Copilot Chat:
-   ```text
-   Run the setup skill
-   ```
-> **Sharing a prepared workspace with Copilot**: Once any team member prepares a workspace with `--runtime github-copilot` (or both runtimes), opening that folder in VS Code automatically exposes `AGENTS.md`, `.github/copilot-instructions.md`, `.agents/skills/`, and `.vscode/mcp.json` even without installing the plugin first.
-
----
-
-### Step 2 — Workspace Preparation (Preview & Apply)
-
-When `setup` starts, it walks through an interactive, one-question-at-a-time preparation phase before writing anything:
-
-1. **Confirm Target Folder & Check Existing Setup**:
-   - Explains whether to pick a single product repo root or a multi-repo coordinator folder, recommends a target based on what is open in your editor, and offers the **native OS folder picker dialog** (`Browse for a folder…`) first whenever picking or adding any directory path.
-   - **Automatic step-by-step save & resume**: Every setup step is saved automatically. If setup was interrupted earlier, re-running `setup` shows what was already configured and offers **Continue setup** or **Start all over**. If setup is already complete, re-running `setup` offers **Make changes** or **Delete the framework** (see [Updating, Resuming, or Uninstalling](#updating-resuming-or-uninstalling)).
-2. **Choose Workspace Layout**: Shows a concise scan-based recommendation plus a 1-line explanation of **`Inside`**, **`Alongside`**, **`Single repo`**, and **`Custom`** (opening the native OS folder picker automatically if you pick **`Custom`**).
-3. **Select Runtime(s) & Optional Git Hooks**:
-   - Pick **Claude Code**, **GitHub Copilot**, or **both**.
-   - Portable Git hooks (`pre-commit` and `pre-push`) work across **all 4 layouts** whenever product Git repositories exist. If you chose **`Inside`** before any product repos are cloned into `workspace/` (or **`Single repo`** before `git init`), setup skips the hook question automatically until repos exist. When enabled, you pick target repositories via candidates or the native folder picker — existing custom hooks and `core.hooksPath` configs are never overwritten silently.
-4. **Check Python**: Detects Python 3.10+ without modifying your global Python installation.
-5. **Review Dry-Run Preview**: Runs `prepare_workspace.py` in preview mode and displays every file to be created, ignore rule addition, preserved file, conflict, and per-repo hook action.
-   - *Cancelling here leaves your folder completely untouched.*
-6. **Approve & Provision**: After you confirm, setup writes the workspace-owned files and creates `<workspace>/.adf/venv` with hash-locked `PyYAML`. At this point the workspace status is **`workspace prepared`**.
-
-#### Runtime Files Created in a Prepared Workspace
-
-| Runtime Selected | Workspace Entrypoints & Discovery Files | MCP Config File | Enforcement Layer |
-|---|---|---|---|
-| **Claude Code** | `CLAUDE.md` (`@AGENTS.md`), `.claude/skills/*` *(managed copies)*, `.claude/settings.json` | `.mcp.json` | `.claude/settings.json` (`deny`/`ask` rules), optional `PreToolUse` hook + portable Git hooks |
-| **GitHub Copilot** | `AGENTS.md`, `.github/copilot-instructions.md`, `.agents/skills/*` | `.vscode/mcp.json` | Portable Git hooks (`pre-commit`, `pre-push`) + `scripts/gate-check.sh` |
-
-#### Updating, Resuming, or Uninstalling
-- **Resume an interrupted setup**: Re-run `setup` in the folder — it summarizes completed steps and lets you **Continue** from the exact next step or **Start all over**.
-- **Refresh after a plugin update**: Re-running setup preserves your customized `config/*.yaml`. Ask setup to preview a **`--refresh`** to update unmodified framework files.
-- **Delete / Uninstall the framework**: Re-run `setup` on a completed workspace and choose **Delete the framework**:
-  - Lets you choose whether to also remove or **keep** your **Claude Code** and/or **GitHub Copilot** runtime & MCP configurations (`--keep-runtimes`).
-  - Surgically deletes **only** framework-owned files and edits shared files (`.gitignore`, `.git/info/exclude`, `.mcp.json`, `.vscode/mcp.json`, `.claude/settings.json`, `<workspace>.code-workspace`) to strip framework blocks while leaving **100% of your project source, repository docs/context, and custom settings untouched**.
-  - Protected by a **strict out-of-band human confirmation gate** (a native OS confirmation modal defaulting to *Cancel*, or a `/dev/tty` one-time code on headless SSH) so an AI agent cannot self-approve deletion.
-
----
-
-### Step 3 — Tools, Single MCP Sign-In & Auto-Discovered Project Setup (`Q7` – `Q16`)
-
-Setup asks **one question at a time in strict `Q1` → `Q16` order** and saves progress after every step. You pick each tool individually, setup automatically deduplicates them into **only the exact MCP(s) needed** (e.g. choosing *Jira + Confluence* requires only **`atlassian`**; *Azure Boards + Azure Repos + Azure Wiki* requires only **`azure-devops`**), and **MCP browser sign-in happens first** so you don't have to look up org names, project keys, or workflow statuses by hand:
-
-1. **Choose Your Tools & Confirm Org Permission (`Q7` – `Q10`)**:
-   - **`Q7` Issue tracker**: Pick `Jira`, `Azure Boards`, or `GitHub Issues`. *(If you pick `Azure Boards`, setup asks whether you also want the full Azure DevOps stack — Azure Repos + Azure Wiki — while still letting you keep adding extra docs sources like `Repository docs` or `Confluence` in `Q9`.)*
-   - **`Q8` Git host & PR default**: Pick `GitHub` or `Azure DevOps` and whether PRs open as drafts by default *(never asks for org/owner names or branch patterns)*.
-   - **`Q9` Documentation source(s)**: Pick `Confluence`, `Repository docs` (`repo-docs`), `Azure Wiki`, or `None` *(multiple allowed)*. If you include `Repository docs` (`Q9a`), setup shows any detected docs folder (like `docs/`) with an option to change it via the native OS folder picker, or opens the folder picker directly if none is detected.
-   - **`Q10` Organization permission**: Confirms your company/client policy allows connecting to the selected external services (or lets you specify restrictions / offline mode).
-2. **Register Repositories (`Q11` — `config/repos.yaml`)**:
-   - Pick repositories via detected candidates or the **native OS folder picker**.
-   - Auto-detects `default_branch`, Git remote org/owner, PR template, and `install` / `lint` / `test` / `build` commands, and automatically sets the [Conventional Branch](https://conventionalbranch.org/) standard (`feature/{task_id}`, `bugfix/{task_id}`, `hotfix/{task_id}`, `release/{task_id}`, `chore/{task_id}`, defaulting to `feature/{task_id}`).
-3. **Connect & Sign In Once Per Needed MCP (`Q12`)**:
-   - Previews and writes secret-free `.mcp.json` (Claude Code) and/or `.vscode/mcp.json` (VS Code / Copilot) containing **only** the deduplicated MCP(s) for your chosen tools, guides you through signing in right here (see [MCP Sign-In Guide](#mcp-sign-in-guide)), and verifies each connection before moving on.
-   - **If an MCP fails to connect**: Setup lets you either **(1) Try again** right away, or **(2) Continue setup anyway** (recording that MCP as pending and warning that it will not work until you re-run `setup` later to finish connecting it).
-4. **Pick Your Project (`Q13`) & Documentation Space (`Q14`) From Connected MCPs (`config/providers.yaml`)**:
-   - **`Q13` Select Issue Tracker Project**: Lists your accessible projects straight from the signed-in MCP so you pick in one click, and automatically pulls that project's **live workflow statuses** (`on_hold`, `in_progress`, `ready_for_review`) and **Git org/owner**.
-   - **`Q14` Select Confluence Space / Azure Wiki** *(skipped automatically if you only chose `repo-docs` or `None`)*: Lists accessible spaces/wikis from the already-signed-in MCP as its own separate question. *(If an MCP was deferred or offline, setup falls back to [How to Find Your Project & Space Keys](#how-to-find-your-project--space-keys)).*
-5. **Confirm Policies, Evidence & Final Readiness (`Q15` – `Q16`)**:
-   - Confirms `config/execution.yaml` (`Q15`) and `config/evidence.yaml` (`Q16`) defaults, runs `verify_setup.py` (`LOCAL SETUP CHECK PASS`), and reports **`framework ready`** once all needed MCPs and requested hooks are verified.
+1. **Pick Each Tool (`Q7` – `Q10`)**: Choose your issue tracker (`Jira`, `Azure Boards`, or `GitHub Issues`), Git host (`GitHub` or `Azure DevOps`), documentation source(s) (`Confluence`, `Repository docs`, `Azure Wiki`, or `None`), and confirm company/client permission.
+2. **Register Repositories (`Q11`)**: Select your product repo(s) via candidates or the native folder picker. Setup auto-detects `default_branch`, `install`/`lint`/`test`/`build` commands, PR templates, and sets [Conventional Branch](https://conventionalbranch.org/) (`feature/{task_id}`) automatically.
+3. **Sign In Once Per Needed MCP (`Q12`)**: Setup deduplicates your tools into the minimal MCP set (e.g. *Jira + Confluence* = just `atlassian`), writes secret-free `.mcp.json` / `.vscode/mcp.json`, and verifies browser sign-in right here. *(If an MCP fails, you can retry immediately or continue and finish connecting it later via `setup`.)*
+4. **Pick Project & Doc Spaces Live (`Q13` – `Q16`)**: Select your project and doc spaces directly from lists fetched via your signed-in MCPs (auto-pulling workflow statuses and Git org/owner), confirm execution/evidence defaults, pass `verify_setup.py`, and reach **`framework ready`**.
 
 <details>
-<summary><strong>Example: Multiple documentation sources in <code>config/providers.yaml</code></strong></summary>
+<summary><strong>Check Setup Status, Resume, Refresh, or Uninstall the Framework</strong></summary>
 
+- **Check current setup & readiness status anytime**:
+  ```bash
+  # Inspect saved setup progress (fresh / incomplete / complete, next Q#, pending MCPs)
+  python3 .agents/skills/setup/scripts/setup_state.py inspect --workspace .
+
+  # Verify local workspace files, YAML/JSON configs, Git ignores, and zero hardcoded secrets
+  .adf/venv/bin/python .agents/skills/setup/scripts/verify_setup.py --workspace .
+  ```
+  *(On Windows, replace `.adf/venv/bin/python` with `.adf\venv\Scripts\python.exe`.)*
+- **Resume an interrupted setup**: Run `setup` again — it shows completed steps and lets you **Continue setup** from the exact `next_question` or **Start all over**.
+- **Refresh after a plugin update**: Run `setup` → **Make changes** (or preview `--refresh`) to update unmodified framework files while keeping your customized `config/*.yaml`.
+- **Uninstall / Delete the framework**: Run `setup` on a completed workspace → **Delete the framework**:
+  - Choose whether to remove or **keep** your Claude Code / GitHub Copilot runtime & MCP files (`--keep-runtimes`).
+  - Surgically removes **only** framework-owned files and strips framework blocks from shared configs (`.gitignore`, `.git/info/exclude`, `.mcp.json`, `.vscode/mcp.json`, `.claude/settings.json`, `<workspace>.code-workspace`), leaving **100% of your project source and docs untouched**.
+  - Enforced by an **out-of-band human confirmation gate** (native OS dialog defaulting to *Cancel*, or `/dev/tty` one-time code on SSH) so an AI agent can never self-approve deletion.
+</details>
+
+---
+
+## Workspace Layouts
+
+During `Q2`, setup scans only your open folder and recommends the layout that fits how your repositories are organized:
+
+| Layout | When to Pick It | Where Framework Files Live | How Product Git Stays Clean |
+|---|---|---|---|
+| **`single-repo`** | Working on **1 product repository** | Directly inside your product repo root | Hidden via `.git/info/exclude` (repo `.gitignore` untouched) |
+| **`inside`** | **Multiple repos** kept inside one self-contained folder | A coordinator folder; product repos live in `workspace/<repo>` | Coordinator `.gitignore` ignores `.adf/` and `workspace/` |
+| **`alongside`** | **Multiple repos** already checked out side by side (`../repo-a`, `../repo-b`) | A sibling coordinator folder next to your repos | Coordinator `.gitignore` (product repos untouched) |
+| **`custom`** | Monorepo sub-paths or custom folder locations | Your chosen folder (pick repo paths via native folder picker) | `.git/info/exclude` if Git root, else `.gitignore` |
+
+```text
+single-repo                    inside                           alongside
+my-product-repo/               devops-workspace/                parent-folder/
+├── src/ & docs/               ├── config/ & .agents/skills/    ├── devops-workspace/  <-- open here
+├── config/ & .agents/skills/  ├── .adf/ (venv, context,        │   ├── config/ & .agents/skills/
+└── .adf/ (hidden via          │          worktrees)            │   └── .adf/
+    .git/info/exclude)         └── workspace/                   ├── backend-api/
+                                   ├── backend-api/             └── web-frontend/
+                                   └── web-frontend/
+```
+
+> **Multi-repo visibility (`alongside` / `custom`)**: After you confirm external repo access in `Q12`, `repos.sh sync-settings` adds sibling paths to `.claude/settings.json` (`additionalDirectories`) for **Claude Code**, and generates `<workspace>.code-workspace` **only** when **GitHub Copilot** (or **both**) is selected so VS Code opens the coordinator and all external repos together in one window.
+
+---
+
+## MCP Servers & Setup Reference
+
+> **Security rule — Never share credentials with the AI**: Setup and runtime skills **never** ask you to paste a password, Personal Access Token (PAT), or API key in chat, and **never** write secrets into files. Sign in via your browser or configure environment variables in your own local OS terminal outside chat.
+
+| MCP Server | Powers | Transport | Authentication |
+|---|---|---|---|
+| **`atlassian`** | **Jira** & **Confluence** | HTTP (`https://mcp.atlassian.com/v2/mcp`) | **Browser OAuth** in both Claude Code & VS Code (no token needed) |
+| **`github`** | **GitHub** & **GitHub Issues** | HTTP (`https://api.githubcopilot.com/mcp/`) | **VS Code**: Built-in Browser OAuth · **Claude Code**: Local `GITHUB_TOKEN` env var |
+| **`azure-devops`** | **Azure Boards**, **Repos** & **Wiki** | stdio (`npx -y @azure-devops/mcp <org>`) | **Interactive Microsoft Browser Sign-In** (or `az login` — no PAT needed) |
+| *(None needed)* | **`repo-docs`** (local repo Markdown) | Local filesystem | Reads files directly in the repository |
+
+### MCP Sign-In Guide
+
+<details>
+<summary><strong>1. Atlassian (Jira & Confluence) — Browser OAuth</strong></summary>
+
+- **Claude Code**: Run `/mcp` → select **`atlassian`** → **Authenticate** → complete sign-in in your browser.
+- **VS Code (GitHub Copilot)**: Click **Allow / Sign In** when prompted (or `Cmd/Ctrl + Shift + P` → **`MCP: List Servers`** → **`atlassian`** → **Start / Authenticate**) and finish in your browser.
+</details>
+
+<details>
+<summary><strong>2. GitHub (Repositories, Pull Requests & GitHub Issues)</strong></summary>
+
+- **VS Code (GitHub Copilot)**: Click **Allow** when VS Code prompts to sign in with your GitHub account (zero tokens needed).
+- **Claude Code** *(set `GITHUB_TOKEN` in your own OS terminal outside chat)*:
+  1. In GitHub → **Settings → Developer settings → Personal access tokens**, create a token scoped to your target repo(s) with **Contents**, **Pull requests**, and **Issues** permissions.
+  2. Export it in your local shell profile (never paste it into Claude chat):
+     - **macOS / Linux (`~/.zshrc` or `~/.bashrc`)**:
+       ```bash
+       export GITHUB_TOKEN="your_token_here"
+       ```
+     - **Windows (PowerShell)**:
+       ```powershell
+       [Environment]::SetEnvironmentVariable("GITHUB_TOKEN", "your_token_here", "User")
+       ```
+  3. Restart your terminal / Claude Code and run `/mcp` to confirm **`github`** is connected.
+</details>
+
+<details>
+<summary><strong>3. Azure DevOps (Boards, Repos & Wiki) — Interactive Browser Sign-In</strong></summary>
+
+- **Claude Code & VS Code**: Ensure Node.js (`npx`) is installed. When `azure-devops` starts, it opens a **Microsoft account sign-in window** in your browser automatically — sign in with your work account (no PAT required).
+- *Optional Azure CLI reuse*: Run `az login` in your terminal and add `"--authentication", "azcli"` to the `azure-devops` `args` array in `.mcp.json` / `.vscode/mcp.json`.
+</details>
+
+### How to Find Your Project & Space Keys
+
+<details>
+<summary><strong>Required Setup Info (Offline / Manual Lookup & <code>docs.sources</code> Config)</strong></summary>
+
+When MCPs connect in `Q12`, setup lists your projects, workflow statuses, Git org, and doc spaces automatically so you pick from a menu. You only need these keys if configuring offline or deferring an MCP:
+
+| Platform | Required Key | Where to Find It in Your Browser | Example |
+|---|---|---|---|
+| **Jira** | **Project Key** | Ticket prefix before `-` (or URL `.../jira/software/projects/<KEY>/...`) | `ADF-42` → **`ADF`** |
+| **Confluence** | **Space Key** | Space URL `.../wiki/spaces/<SPACE_KEY>/...` | `.../spaces/ENG/...` → **`ENG`** |
+| **Azure DevOps** | **Org** & **Project** | URL `https://dev.azure.com/<ORG>/<PROJECT>` | Org **`contoso`**, Project **`WebPortal`** |
+| **GitHub Issues** | **`owner/repo`** | Repository URL `https://github.com/<OWNER>/<REPO>` | **`acme/payments-api`** |
+
+Configured documentation sources are saved in `config/providers.yaml` under `docs.sources` (`[]` when `None` is selected):
 ```yaml
 docs:
   sources:
     - type: repo-docs
       space_key: docs
     - type: confluence
-      space_key: TEAM
+      space_key: ENG
 ```
-
-When no documentation source is used, set `sources: []`.
 </details>
 
 ---
 
-## Available MCP Servers & Sign-In Reference
+## End-to-End Workflow
 
-> **Security rule — Never share credentials with the AI**: The framework and setup skill **never** ask you to type or paste a password, Personal Access Token (PAT), or API key into chat, and **never** write secrets into any file. Always sign in through your browser or set environment variables in your own local OS terminal outside chat.
+Once setup reaches **`framework ready`**, start or resume work from a single prompt (e.g. `"Show my tasks"` or `"Use orchestration to work on US-201"`). GitHub renders the interactive flow below with pan and zoom controls:
 
-The framework ships a secret-free MCP catalog ([`.agents/skills/setup/references/mcp-catalog.yaml`](.agents/skills/setup/references/mcp-catalog.yaml)):
+```mermaid
+flowchart TD
+    Start(["Start: 'Show my tasks' or 'Work on TASK-ID'"]) --> Picker["Ticket Picker & Session Guard
+1. Assigned to You · 2. Current Sprint · 3. Create New Story
+(Offers Web Dashboard once if not running)"]
+    Picker --> Plan["Phase 2 · understand-and-plan
+Planner -> In Progress · Fetch origin/main
+Create Conventional Branch + .adf/worktrees/repo/TASK-ID
+Gather ticket, linked issues & docs -> .adf/context/"]
+    Plan --> Ready{"Outcome-changing
+info missing?"}
+    Ready -- "Yes (wait on PM/owner)" --> Hold["WAITING_FOR_INFO (Blocked / Waiting)
+Tag owner in planner comment & save questions in spec.md"]
+    Hold -. "Resume when answered" .-> Plan
+    Ready -- "No (READY)" --> Gate1{{"Approval Gate 1 (Human)
+Review & approve spec.md before any code edits"}}
+    Gate1 -- "Approved" --> Dev["Phase 3 · develop-and-validate
+Implement spec & tests inside isolated worktree
+Run configured lint / test / build checks"]
+    Dev --> Checks{"All checks
+passing?"}
+    Checks -- "Fail (up to 5 tries)" --> Fix["Autonomous Root-Cause Fix Loop
+(At 5/5, asks user whether to bypass cap & keep fixing)"]
+    Fix --> Dev
+    Checks -- "Pass" --> UTest{"Manual user
+testing needed?"}
+    UTest -- "Yes" --> Manual["Pause for hands-on user check"] --> Deliver
+    UTest -- "No" --> Deliver["Phase 4 · deliver
+Selective 9-point doc review
+(Asks explicit user approval before any doc edit)"]
+    Deliver --> Gate2{{"Approval Gate 2 (Human)
+Review PR preview, PR Spec & Findings comment, and evidence"}}
+    Gate2 -- "Approved" --> Ship(["Push branch -> Open PR -> Post full Spec & Findings PR comment
+Clean up .adf/worktrees/ checkout -> Planner Ready for Review"])
+    Ship -. "Reviewer requests changes (re-attaches worktree & reconciles docs)" .-> Dev
 
-| Catalog Entry | Used For | Transport & Endpoint / Command | How You Authenticate Locally (Browser-First) |
-|---|---|---|---|
-| **`atlassian`** | **Jira** (issues) & **Confluence** (docs) | **HTTP** — `https://mcp.atlassian.com/v2/mcp` | **Browser OAuth** *(both runtimes)*: Run `/mcp` in Claude Code or sign in when prompted in VS Code. Zero tokens or env vars needed. |
-| **`github`** | **GitHub** (repos, PRs) & **GitHub Issues** | **HTTP** — `https://api.githubcopilot.com/mcp/` | **VS Code / Copilot**: **Built-in Browser OAuth** (automatic — no token needed).<br>**Claude Code**: Set `GITHUB_TOKEN` in your local OS environment outside chat *(GitHub's remote endpoint blocks third-party OAuth registration outside VS Code)*. |
-| **`azure-devops`** | **Azure Boards**, **Azure Repos**, & **Azure Wiki** | **stdio** — `npx -y @azure-devops/mcp <org>` | **Interactive Browser Sign-In** *(both runtimes)*: Opens a Microsoft account login window in your browser on first connection — **no PAT required** (`az login` is also supported). |
-| *(No MCP needed)* | **`repo-docs`** (local repository Markdown docs) | Local filesystem | Reads Markdown files directly inside the repository — no external MCP server is added. |
+    classDef stage fill:#eef6ff,stroke:#2563eb,stroke-width:1.5px,color:#0f172a
+    classDef gate fill:#fff7ed,stroke:#d97706,stroke-width:2px,color:#0f172a
+    classDef detour fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,stroke-dasharray: 4 3,color:#0f172a
+    classDef terminal fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#0f172a
 
-### MCP Sign-In Guide
+    class Picker,Plan,Dev,Deliver stage
+    class Gate1,Gate2 gate
+    class Hold,Fix,Manual detour
+    class Start,Ship terminal
+```
 
-#### 1. Atlassian (Jira & Confluence) — Browser OAuth
-- **In Claude Code**: Type `/mcp` in Claude Code → select **`atlassian`** → choose **Authenticate** → complete sign-in in the browser tab that opens.
-- **In VS Code (GitHub Copilot)**: Click **Allow / Sign In** when VS Code prompts for `atlassian` (or press `Cmd/Ctrl + Shift + P` → **`MCP: List Servers`** → select **`atlassian`** → **Start / Authenticate**) and finish signing in via your browser.
-
-#### 2. GitHub (Repositories, Pull Requests & GitHub Issues)
-- **In VS Code (GitHub Copilot)** — **Browser / Built-In Account (No Token)**:
-  - Click **Allow** when VS Code asks to authenticate `https://api.githubcopilot.com/mcp/` with your GitHub account.
-- **In Claude Code** — **Local `GITHUB_TOKEN` Environment Variable (Set Outside Chat)**:
-  1. Open GitHub in your browser → **Settings → Developer settings → Personal access tokens → Fine-grained tokens** (or *Tokens (classic)*) and create a token scoped to the target repositories with **Contents**, **Pull requests**, and **Issues** permissions.
-  2. Save it in **your own local OS terminal** (never paste the token into Claude chat):
-     - **macOS / Linux (`zsh` / `bash`)**:
-       ```bash
-       # Add to ~/.zshrc (or ~/.bashrc), then reload your terminal before launching claude:
-       export GITHUB_TOKEN="your_token_here"
-       ```
-     - **Windows (PowerShell)**:
-       ```powershell
-       # Run in your own PowerShell window, then reopen your terminal / Claude Code:
-       [Environment]::SetEnvironmentVariable("GITHUB_TOKEN", "your_token_here", "User")
-       ```
-  3. Reopen Claude Code (or run `/mcp` to verify **`github`** shows connected).
-
-#### 3. Azure DevOps (Boards, Repos & Wiki) — Interactive Browser Sign-In
-- **In Claude Code & VS Code**: Ensure Node.js (`npx`) is installed. When the `azure-devops` MCP server starts, it automatically opens a **Microsoft account sign-in window** in your browser — sign in with your work account (no PAT needed).
-- *Optional Azure CLI alternative*: If you prefer reusing `az login`, run `az login` in your own terminal and add `"--authentication", "azcli"` to the `azure-devops` `args` array in `.mcp.json` / `.vscode/mcp.json`.
-
----
-
-### How to Find Your Project & Space Keys
-
-When MCPs connect in `Q12`, setup fetches your projects and documentation spaces automatically so you just pick from a list. You only need this lookup table if you configure offline or skip an MCP during setup:
-
-| System | What Setup Needs | Where to Find It in Your Browser | Example |
-|---|---|---|---|
-| **Jira** | **Project Key** | Open any ticket on your board and take the uppercase prefix before `-` (or check the URL `https://<site>.atlassian.net/jira/software/projects/<KEY>/...`). | Ticket `ADF-42` → **`ADF`** |
-| **Confluence** | **Space Key** | Open your space in Confluence and check the URL `https://<site>.atlassian.net/wiki/spaces/<SPACE_KEY>/...` (or **Space settings → Space details → Key**). | `.../wiki/spaces/ENG/overview` → **`ENG`** |
-| **Azure DevOps** | **Organization** & **Project** | Check your Azure DevOps URL `https://dev.azure.com/<ORG>/<PROJECT>` (or `https://<ORG>.visualstudio.com/<PROJECT>`). | `dev.azure.com/contoso/WebPortal` → Org **`contoso`**, Project **`WebPortal`** |
-| **GitHub Issues** | **Repository** (`owner/repo`) | Check the repository URL `https://github.com/<OWNER>/<REPO>`. | `github.com/acme/payments-api` → **`acme/payments-api`** |
-
----
-
-## Daily Usage Workflow
-
-Once setup reports **`framework ready`**, you don't need to invoke helper scripts manually — **`orchestration`** routes across all phases seamlessly while keeping your planner, branch/worktree, and context aligned.
-
-Example working on ticket **`US-201`**:
-
-1. **Pick, Create, Resume, or Switch Tasks (`orchestration`)**:
-   > *"Show my tasks"* / *"Start a task"* — or *"Use `orchestration` to work on US-201."*
-   - **Interactive Ticket Picker & Story Creator**: If you don't pass a task ID, lists **(1) Tasks Assigned to You** (marking any saved local progress), **(2) Current Sprint Tasks**, and **(3) Create a New User Story** (inspects your planner's nomenclature & template — asking if unclear — refines scope & Definition of Done, shares links to related docs and asks before attaching any, creates the story assigned to you in `To Do`, and asks whether you want to start it right away).
-   - Offers once to open the live **Web Dashboard** if it isn't already running.
-   - **Zero duplicates & task-switch guard**: Re-running `US-201` always resumes its single `.adf/context/tasks/US-201/spec.md` and worktree. If another unfinished task is currently active, asks whether to **(1) Park & Switch**, **(2) Run in Parallel via Subagent**, or **(3) Stay**.
-2. **Phase 2 — `understand-and-plan`**:
-   - Moves the planner ticket to **`In Progress`**, fetches the latest `origin/main` (unless you specify `--base-branch`), and creates an upfront [Conventional Branch](https://conventionalbranch.org/) (`feature/US-201`, `bugfix/US-201`, etc.) + **runtime-neutral isolated Git worktree** (`<workspace>/.adf/worktrees/<repo>/US-201`).
-   - Reads the ticket, Epic, linked issues, configured docs, and the repo's uploaded `<docs-or-context>/repo-context.md` into `.adf/context/tasks/US-201/context.md`.
-   - **Outcome-only readiness gate**: Flags missing info **only** if it changes the functional/technical outcome. When waiting on answers, updates `spec.md` (`WAITING_FOR_INFO`), comments on the planner **tagging the task owner/PM**, and sets the planner to **`Blocked` / `Waiting`** (verifying answers automatically on resume before switching back to `In Progress`).
-   - Completes `.adf/context/tasks/US-201/spec.md` and **stops at Approval Gate 1** — approving Gate 1 immediately chains into `develop-and-validate`.
-3. **Phase 3 — `develop-and-validate`**:
-   - Enters the task's isolated worktree, implements `spec.md` and tests, and runs configured `lint` / `test` / `build` checks.
-   - **Autonomous 5-attempt fix loop + user bypass**: Fixes failures **autonomously up to `5` attempts** (logging root causes in `progress.md`). If `5/5` is reached, asks whether to bypass the limit (`fix_loop_bypassed: true`) and keep fixing.
-   - Verifies alignment with `context.md`, creates clean local Conventional Commits, pauses for manual user testing only when required, passes `check-evidence.sh`, and chains straight into `deliver`.
-4. **Phase 4 — `deliver`**:
-   - Runs a selective **9-point documentation review**: if an important change would leave repo docs, `repo-context.md`, Confluence, or Azure Wiki out of date, asks for **explicit user approval** before editing (and reconciles/erases or re-updates docs with user approval if post-deliver changes happen later).
-   - Task specs stay strictly local inside gitignored `.adf/context/` (never uploaded as files into the repo); instead, `render_pr_spec_comment.py` compiles the **full sanitized spec, findings, autonomous fixes, and things to keep in mind**.
-   - **Stops at Approval Gate 2** with the full PR preview, the PR Spec & Findings comment preview, and the verified evidence summary.
-   - After your approval, pushes the branch, opens the PR, **posts the full spec & findings as a comment on the PR**, automatically removes the local `.adf/worktrees/<repo>/US-201` checkout (while keeping `.adf/context/` intact), posts the delivery summary to the planner, and moves the ticket to **`Ready for Review`**.
-5. **PR Review Feedback Loop**:
-   - When reviewers leave comments, prompt: *"Address PR review comments on US-201"* — moves the planner back to `In Progress`, re-attaches a fresh `.adf/worktrees/<repo>/US-201` checkout from `origin/<branch>`, validates fixes, passes Gate 2, pushes follow-up commits, cleans up the worktree again, and moves the planner back to `Ready for Review`.
+### Phase Highlights
+1. **Ticket Picker, Story Creator & Task-Switch Guard (`orchestration`)**:
+   - Without a task ID, lists **Tasks Assigned to You** (marking saved local `.adf/context/` progress), **Current Sprint Tasks**, and **Create a New User Story** (matches your planner's nomenclature & template, refines scope & Definition of Done, shares links to related docs and **never** attaches them without your approval, creates assigned to you in `To Do`, and asks before starting).
+   - Switching away from an unfinished task always asks whether to **(1) Park & Switch**, **(2) Run in Parallel via Subagent**, or **(3) Stay**.
+2. **Understand & Plan (`understand-and-plan`)**:
+   - Moves the ticket to `In Progress`, fetches `origin/main` (`--base-branch` override supported), creates one Conventional Branch (`feature/<id>`, `bugfix/<id>`, `hotfix/<id>`, `release/<id>`, `chore/<id>`) and one isolated worktree at `.adf/worktrees/<repo>/<id>`, only blocks on **outcome-changing** missing info (tagging the owner/PM), and stops at **Approval Gate 1**.
+3. **Develop & Validate (`develop-and-validate`)**:
+   - Implements `spec.md` inside the worktree, runs up to **5 autonomous root-cause fix attempts** (asking you at `5/5` whether to bypass the limit), verifies alignment with `context.md`, creates clean local commits, and verifies `config/evidence.yaml`.
+4. **Deliver & PR Feedback Loop (`deliver`)**:
+   - Keeps specs strictly local in gitignored `.adf/context/` (never uploaded as repo files). Proposes doc updates **only** when important changes would leave docs out of date (always requiring your explicit approval, including erasing/re-updating docs if post-deliver changes happen).
+   - After **Approval Gate 2**, opens the PR, **posts the full sanitized spec, findings, autonomous fixes, and things to keep in mind as a PR comment**, removes the clean `.adf/worktrees/<repo>/<id>` checkout (re-attaching from `origin/<branch>` whenever PR review comments arrive), and moves the ticket to `Ready for Review`.
 
 ---
 
 ## Live Status Dashboard (`dashboard` Skill)
 
-At any point during development, you can inspect the live state of all tasks, approvals, evidence, repositories, and workspace setup without modifying any files:
+Inspect the live state of setup, services, repositories, worktrees, tasks, approvals, and evidence at any time — 100% read-only:
 
-- **From Claude Code or Copilot Chat**:
-  ```text
-  Open the dashboard
-  ```
-  *(Or ask `"Show me the dashboard summary in chat"` for a plain-text report.)*
-- **Directly from your terminal** (using the workspace's `.adf/venv` Python):
-  ```bash
-  # Launch the local web dashboard on http://127.0.0.1:8765/ (auto-refreshes every 5s)
-  .adf/venv/bin/python .agents/skills/dashboard/scripts/serve.py --workspace . --open
+```bash
+# Open the live Web Dashboard on http://127.0.0.1:8765/ (auto-refreshes every 5s)
+.adf/venv/bin/python .agents/skills/dashboard/scripts/serve.py --workspace . --open
 
-  # Or print a one-shot text / JSON summary and exit
-  .adf/venv/bin/python .agents/skills/dashboard/scripts/serve.py --workspace . --cli
-  ```
-  *(On Windows, run `.adf\venv\Scripts\python.exe` instead of `.adf/venv/bin/python`. Pass `--port 0` if port `8765` is already in use.)*
+# Print a one-shot terminal summary (or --json for structured output)
+.adf/venv/bin/python .agents/skills/dashboard/scripts/serve.py --workspace . --cli
+```
+*(Or simply ask in Claude Code / Copilot Chat: `"Open the dashboard"` or `"Show the dashboard summary in chat"`. Pass `--port 0` if port `8765` is busy.)*
 
-### What the Dashboard Shows
-- **Overview & *Needs your attention* queue**: Tasks waiting on **Approval Gate 1**, **Approval Gate 2**, manual user testing, a reached fix-loop retry limit, or **`ON HOLD`** clarification questions.
-- **Per-task pipeline & *Left to do***: Visual progress across `Plan` → `Gate 1` → `Develop` → `Gate 2` → `Delivered`, remaining steps, ticket & PR links, commit SHA, and worktree path.
-- **Evidence, acceptance criteria & fix-loop budget**: Required/optional evidence items from `config/evidence.yaml`, acceptance-criteria check counts, and `fix_attempts / max_attempts`.
-- **Approval & Audit Log + Timeline**: Chronological event trail with elapsed time between milestones.
-- **Repositories, Setup, MCPs & Hooks**: Live read-only Git branch/dirty/worktree status for registered repos, `.adf/setup-state.json` readiness, configured MCP server names (never values), hook shim verification, and staleness (`>= 3` days idle) or state-inconsistency flags.
+### What the Dashboard Shows (Verified Across Web & `--cli`)
+- **Watched Workspace Bar & 3-Card Brief**: Full workspace path (with 1-click copy), **Workspace Setup** (`Framework Ready` / `next Q#`, layout, runtimes, active Git hooks & missing-shim alerts, policy badges), **Connected Services & MCPs** (tracker, Git host, doc sources, configured MCP server names, pending sign-ins, and invalid MCP JSON alerts), and **Active Repository Spotlight** + task KPI counts.
+- **Interactive Repository & Stage Filters**: Focus the entire view on one repository (in multi-repo workspaces) or click any stage/detour on the road to filter tasks.
+- **Needs Your Attention Queue**: Tasks waiting on **Gate 1**, **Gate 2**, manual user testing, a reached fix-loop limit, or **`ON HOLD`** questions — each with a 1-click **Copy prompt** button for your AI chat.
+- **The DevOps Road (6-Stage Stepper + Detours)**: Live task pills across `1. Setup & MCPs` → `2. Understand & Plan` (*`ON HOLD` detour*) → `G1. Approve Plan` → `3. Develop & Validate` (*`Manual User Testing` & `Root-Cause Fix Loop` detours*) → `G2. Approve PR` → `4. Delivered`.
+- **Workspace & Git Worktree Map**: Visual tree linking your watched workspace to each registered repository, primary checkout, active `.adf/worktrees/<repo>/<id>` task worktrees, branches, and PR links.
+- **Task Journey Cards & Audit Drawer**: `★ Active task` / `Parallel task` / `Parked` session badges, progress bars for **Required Evidence**, **Acceptance Criteria**, and **Fix-Loop Budget** (including user-approved cap bypasses), *Road Ahead (Left to Do)* checklist, Gate 1/2 approvers, expandable **Timeline, Autonomous Fix Log & Approval Audit Trail** tables, and **Stale (`>= 3` days) / Consistency Alerts**.
 
-> **Read-only & local-only**: The dashboard server binds strictly to `127.0.0.1`, accepts only `GET` requests (`405` on every other method), validates `Host` headers against DNS rebinding, makes zero external network calls, and redacts any credential-like strings before rendering.
+> **Local & read-only by design**: Binds strictly to `127.0.0.1`, accepts `GET` only (`405` on all other methods), checks `Host` headers against DNS rebinding, enforces a strict `Content-Security-Policy`, makes zero external network calls, and redacts credential-like strings.
 
 ---
 
-## Repository Structure
+## Workspace & Repository Structure
+
+### 1. For End Users — What `setup` Creates in Your Prepared Workspace
 
 ```text
-.
-├── AGENTS.md                        # Shared cross-runtime instructions
-├── CLAUDE.md                        # Claude Code entrypoint (@AGENTS.md)
+<your-workspace>/
+├── AGENTS.md                        # Shared workflow rules & human gates
+├── CLAUDE.md                        # Claude Code entrypoint (only if Claude selected)
+├── .github/copilot-instructions.md  # Copilot entrypoint (only if Copilot selected)
+├── <workspace>.code-workspace       # VS Code multi-root file (only if Copilot + external repos)
+├── .mcp.json / .vscode/mcp.json     # Secret-free deduplicated MCP config for your runtime(s)
+├── .agents/skills/                  # Portable skills (copied to .claude/skills/ when Claude selected)
+│   ├── setup/                       # Workspace prep, Q1-Q16 setup, status & surgical uninstall
+│   ├── understand-and-plan/         # Ticket picker, story creator, worktree, readiness & Gate 1
+│   ├── develop-and-validate/        # Implementation, 5-try autonomous fix loop & evidence check
+│   ├── deliver/                     # User-approved doc review, Gate 2, PR + spec comment & cleanup
+│   ├── orchestration/               # Seamless phase router, task-switch guard & multi-repo sync
+│   └── dashboard/                   # Read-only local web & CLI status dashboard
+├── config/                          # Project configs (repos, providers, execution, evidence)
+├── scripts/                         # Deterministic gate, YAML & portable Git hook helpers
+└── .adf/                            # Gitignored local framework runtime data (never committed)
+    ├── venv/                        # Isolated Python environment (hash-verified PyYAML)
+    ├── context/                     # Active session & local per-task context.md, spec.md, progress.md
+    ├── worktrees/                   # Isolated task checkouts (<repo>/<TASK-ID>, auto-cleaned after PR)
+    ├── setup-state.json             # Saved Q1-Q16 setup progress & pending MCPs
+    └── managed-files.json           # Fingerprints used for safe refresh & surgical uninstall
+```
+
+### 2. For Maintainers — Framework Source Repo & Helper Commands
+
+```text
+Agentic-DevOps-Framework/
+├── AGENTS.md & CLAUDE.md            # Root shared instructions
 ├── .claude-plugin/marketplace.json  # Claude Code plugin marketplace catalog
 ├── .agents/
 │   ├── plugin.json                  # Portable agent plugin manifest
 │   ├── .claude-plugin/plugin.json   # Claude plugin manifest
-│   ├── payload/                     # Generated standalone assets copied during workspace prep
-│   └── skills/                      # Core skills (authored source of truth)
-│       ├── setup/                   # Phase 1: workspace prep, interview, MCP render, verify
-│       ├── understand-and-plan/     # Phase 2: task_session.py, worktree, readiness, spec, Gate 1
-│       ├── develop-and-validate/    # Phase 3: code, 5-try autonomous fix loop, evidence check
-│       ├── deliver/                 # Phase 4: user-approved doc review, Gate 2, PR + spec comment
-│       ├── orchestration/           # Task router, task-switch/parallel guard, multi-repo (repos.sh)
-│       └── dashboard/               # Read-only local web & CLI status dashboard (serve.py)
-├── .claude/settings.json            # Default Claude Code deny/ask safety rules
-├── config/                          # Generic config schemas (repos, providers, execution, evidence)
-├── scripts/                         # gate-check.sh, Python gate/YAML helpers, hooks/adf_hooks.py
-├── docs/                            # ROADMAP.md, ADRs (docs/decisions/), smoke tests
-├── .adf/context/                    # Local, gitignored in-flight task state (created on setup)
-└── tests/                           # Automated shell & Python self-tests
+│   ├── payload/                     # Generated standalone bundle copied during workspace prep
+│   └── skills/                      # Authored source of truth for all 6 skills
+├── config/ & scripts/               # Default YAML schemas, gate_checks.py, hooks & payload builder
+├── docs/                            # ROADMAP.md, ADRs (docs/decisions/), marketplace-smoke-tests.md
+└── tests/                           # Cross-platform Python unit suites & shell/contract tests
 ```
 
----
-
-## Maintainer Commands & Self-Tests
-
-Run the full automated test suite from the framework root:
+#### Status Helpers & Maintainer Commands
 
 ```bash
+# 1. Inspect current setup state & readiness of any workspace (fresh / incomplete / complete, next Q#, pending MCPs)
+python3 .agents/skills/setup/scripts/setup_state.py inspect --workspace <workspace-path>
+
+# 2. Run local readiness, schema, Git-ignore & secret hygiene verification
+.adf/venv/bin/python .agents/skills/setup/scripts/verify_setup.py --workspace <workspace-path>
+
+# 3. Print live framework, service, repo, worktree & task status in the terminal
+.adf/venv/bin/python .agents/skills/dashboard/scripts/serve.py --workspace <workspace-path> --cli
+
+# 4. Refresh bundled .agents/payload/ after editing AGENTS.md, CLAUDE.md, .claude/settings.json, config/*, or scripts/*
+.adf/venv/bin/python scripts/build-plugin-payload.py --write
+
+# 5. Run the full automated Python + shell/contract test suite
 bash tests/run-tests.sh
 ```
-
-> Until a workspace has `.adf/venv` provisioned, point `ADF_PYTHON` at a Python 3.10+ environment with `PyYAML` installed (`.agents/skills/setup/references/requirements.lock`). All Python-backed gate and setup checks fail closed if the dependency is unavailable.
-
-If you modify shared workspace source files (`AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `config/*.yaml`, or `scripts/*`), refresh the bundled plugin payload before committing:
-
-```bash
-python3 scripts/build-plugin-payload.py --write
-```
-*(Running `python3 scripts/build-plugin-payload.py` without `--write` verifies that `.agents/payload/` has no drift. Also bump `"version"` together in `.claude-plugin/marketplace.json`, `.agents/plugin.json`, and `.agents/.claude-plugin/plugin.json` whenever publishing plugin updates so installed clients detect the new release.)*
+*(When publishing a plugin update, bump `"version"` together in `.claude-plugin/marketplace.json`, `.agents/plugin.json`, and `.agents/.claude-plugin/plugin.json` so installed clients detect the new release.)*
 
 ## Documentation
 - Development Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
