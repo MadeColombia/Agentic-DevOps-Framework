@@ -16,6 +16,10 @@
 - **Manual / User testing**: Not required / Completed *(summarize results)*
 - **Additional evidence** *(optional)*:
 
+## Visual Evidence (Before / After)
+<!-- When visual_change: true, embed PR-attached Before/After screenshots and animation/short video generated via attach_pr_visual_evidence.py (never commit media files to Git). Otherwise write "Not applicable (non-visual change)." -->
+Not applicable (non-visual change).
+
 ## Documentation Review (9-Point Impact Check)
 - [ ] Architecture / User behavior / APIs / Configuration / Business rules / Security / Deployment / Developer instructions / Operations reviewed
 - **Docs updated**: None / List user-approved doc links

@@ -9,6 +9,8 @@ repo: ""
 base_branch: ""
 branch_name: ""
 worktree_path: ""
+visual_change: false
+visual_change_kind: none # none | existing_ui | new_ui | animation_or_flow
 approval_gate_1: PENDING # PENDING | APPROVED
 approved_by: ""
 approved_at: ""
@@ -43,6 +45,7 @@ approved_at: ""
 - **New or updated tests to write**:
   -
 - **Manual / User testing required?**: No / Yes *(if yes, describe environment and scenarios)*
+- **Visual / UI change?**: No / Yes *(if yes, specify `existing_ui`, `new_ui`, or `animation_or_flow`, and list the exact `Before` + `After` views and animation/short video to capture in `.adf/context/tasks/{{task_id}}/evidence/` — never committed to Git)*
 
 ## Branch & Worktree Plan
 - **Target Repo**:

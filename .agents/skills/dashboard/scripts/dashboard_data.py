@@ -438,6 +438,11 @@ def build_task(task_dir: Path, name: str, required: List[str], optional: List[st
     evidence = prog_fm.get("evidence") if isinstance(prog_fm.get("evidence"), dict) else {}
     optional_evidence = prog_fm.get("optional_evidence") if isinstance(prog_fm.get("optional_evidence"), dict) else {}
     required_view = [{"name": item, "ok": evidence.get(item) is True} for item in required]
+    visual_change = prog_fm.get("visual_change") is True or spec_fm.get("visual_change") is True
+    if visual_change:
+        vis = prog_fm.get("visual_evidence") if isinstance(prog_fm.get("visual_evidence"), dict) else {}
+        vis_ok = vis.get("captured") is True and bool(vis.get("after_files"))
+        required_view.append({"name": "visual_evidence", "ok": vis_ok})
     missing = [item["name"] for item in required_view if not item["ok"]]
     optional_view = [
         {"name": item, "ok": bool(optional_evidence.get(item)) and optional_evidence.get(item) is not False}

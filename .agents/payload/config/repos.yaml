@@ -13,8 +13,10 @@ repos: []
 #     branch_pattern: "feature/{task_id}"  # https://conventionalbranch.org/ (feature/, bugfix/, hotfix/, release/, chore/)
 #     context_dir: "docs"                  # Adapts to existing docs folder (e.g. "docs"), or "context" if none exists (committed repo docs/context only)
 #     pr_template: ".github/pull_request_template.md"
+#     preview_url: "http://localhost:3000" # Optional local URL used to capture Before/After UI screenshots or video
 #     commands:
 #       install: ""
 #       lint: ""
 #       test: ""
 #       build: ""
+#       dev: ""                            # Optional command to boot the app locally for visual evidence capture

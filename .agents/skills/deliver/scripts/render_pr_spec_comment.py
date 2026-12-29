@@ -245,6 +245,29 @@ def build_pr_spec_comment(local_ctx: Path, task_id: str) -> str:
     if not findings_added:
         lines.extend(["- No unexpected findings during implementation.", ""])
 
+    visual_change = prog_fm.get("visual_change") is True or spec_fm.get("visual_change") is True
+    if visual_change:
+        vis = prog_fm.get("visual_evidence") if isinstance(prog_fm.get("visual_evidence"), dict) else {}
+        urls = vis.get("pr_media_urls") if isinstance(vis.get("pr_media_urls"), dict) else {}
+        att_status = sanitize_text(str(vis.get("pr_attachment_status") or "PENDING"))
+        before_files = [sanitize_text(str(x)) for x in (vis.get("before_files") or []) if str(x).strip()]
+        after_files = [sanitize_text(str(x)) for x in (vis.get("after_files") or []) if str(x).strip()]
+        motion_files = [sanitize_text(str(x)) for x in (vis.get("motion_files") or []) if str(x).strip()]
+        lines.append("**Visual Evidence (PR-Only — Zero Git Commits)**:")
+        if att_status == "ATTACHED" and urls:
+            lines.append("- Before / After screenshots (and motion capture if applicable) are attached directly in the PR description.")
+            for name in (*before_files, *after_files, *motion_files):
+                clean_url = sanitize_text(str(urls.get(name) or ""))
+                if clean_url.startswith(("http://", "https://")):
+                    lines.append(f"  - `{Path(name).name}`: {clean_url}")
+        else:
+            all_names = ", ".join(f"`{Path(n).name}`" for n in (*before_files, *after_files, *motion_files)) or "captured locally"
+            lines.append(
+                f"- Visual captures ({all_names}) are saved locally outside Git (`{att_status}`) — "
+                "see PR description for attached media or pending manual attachment slots."
+            )
+        lines.append("")
+
     # 3. Things to Keep in Mind
     lines.append("### 3. Things to Keep in Mind")
     lines.append("")

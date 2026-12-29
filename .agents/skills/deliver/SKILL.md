@@ -12,6 +12,7 @@ Use this skill after `develop-and-validate` passes `check-evidence.sh`, or when 
 - **Verify evidence first**: run `.agents/skills/develop-and-validate/scripts/check-evidence.sh <task-id>` before preparing delivery.
 - **Run Review & Documentation BEFORE Approval Gate 2 and PR creation** (ADR-0002) so any user-approved repository documentation updates ship inside the same PR.
 - **Specs never upload into the repository**: Keep `spec.md` strictly inside gitignored `.adf/context/tasks/<task-id>/`. Once the PR is opened, post the full sanitized spec, findings, autonomous fixes, and things to keep in mind as a **comment on the PR** (`scripts/render_pr_spec_comment.py`).
+- **Visual evidence never commits into the repository (PR-only)**: When `visual_change: true`, Before/After screenshots, animations, and short videos stay strictly inside gitignored `.adf/context/tasks/<task-id>/evidence/` and are attached **directly to the Pull Request** (`scripts/attach_pr_visual_evidence.py`: native PR Attachments REST API on Azure DevOps; authenticated browser upload to `user-attachments` on GitHub). Whenever automatic attachment is not possible (e.g., no authenticated browser tool available on GitHub or missing Azure DevOps attachment permissions), **explicitly inform the user** with clickable local paths to `.adf/context/tasks/<task-id>/evidence/` so they can attach the files to the PR themselves.
 - **Every documentation change requires explicit user approval**: Not every task needs doc or `repo-context.md` changes. Only propose updates when a change is important or would leave existing docs out of date — **always ask the user first** before editing repo docs, `repo-context.md`, Confluence, or Azure Wiki. If any changes happen past the `deliver` phase, you must also **get user approval** to either **erase/revert** those doc changes or **apply a new update**.
 - **Stop at Approval Gate 2**: never push or open a PR until the user explicitly approves the PR preview and `scripts/gate-check.sh gate2 <task-id>` exits `0`.
 - **Never deploy automatically** (`deploy.automatic: false`) and never merge a PR without explicit user direction.
@@ -42,7 +43,11 @@ Consult `references/doc-impact-checklist.md` and `references/provider-delivery.m
 ### Step 3 — Prepare PR Preview, Spec Comment Preview & Approval Gate 2 (`before_pr`)
 
 1. Draft the PR title and body:
-   - Use the target repo's `pr_template` from `config/repos.yaml` when present, ensuring every field from `templates/pr-description.md` is covered (task reference, summary, AC covered, testing performed & evidence, 9-point doc review summary, known limitations, technical notes).
+   - When `visual_change: true`, render the PR's `## Visual Evidence (Before / After)` preview table from `.adf/context/tasks/<task-id>/evidence/` (without committing any media files):
+     ```text
+     <workspace>/.adf/venv/bin/python .agents/skills/deliver/scripts/attach_pr_visual_evidence.py --workspace <workspace> --task <task-id> --mode preview
+     ```
+   - Use the target repo's `pr_template` from `config/repos.yaml` when present, ensuring every field from `templates/pr-description.md` is covered (task reference, summary, AC covered, testing performed & evidence, `Before / After` visual evidence when `visual_change: true`, 9-point doc review summary, known limitations, technical notes).
    - Otherwise render `templates/pr-description.md`.
 2. Render the **PR Full Spec, Findings & Things to Keep in Mind Comment** from `.adf/context/tasks/<task-id>/` (without writing any spec file into the repo):
    ```text
@@ -50,7 +55,7 @@ Consult `references/doc-impact-checklist.md` and `references/provider-delivery.m
    ```
 3. Present to the user:
    - Target repo, base branch, head branch, isolated worktree path, and commit summary.
-   - Full PR title and PR description.
+   - Full PR title and PR description (plus local `.adf/context/tasks/<task-id>/evidence/` links when `visual_change: true` so the user can review the captured `Before` / `After` screenshots or short video).
    - Full **PR Spec & Findings Comment** (including technical design, findings, **every autonomous / bypassed fix applied during development**, risks, limitations, and things for reviewers to keep in mind).
    - User-approved documentation/repo-context updates included (or `"None required"`), plus verified evidence summary.
 4. **STOP and wait for explicit user approval (Approval Gate 2).**
@@ -59,20 +64,39 @@ Consult `references/doc-impact-checklist.md` and `references/provider-delivery.m
    - Set `approval_gate_2: APPROVED`, `gate_2_approved_by: "<user>"`, and `gate_2_approved_at: "<ISO-8601 UTC>"` in `progress.md`, and append a Gate 2 row to **Approval & Audit Log**.
    - Run `scripts/gate-check.sh gate2 <task-id>` and verify exit code `0`.
 
-### Step 4 — Push Branch, Create PR, Post Full Spec Comment & Erase Worktree
+### Step 4 — Push Branch, Create PR, Attach Visual Evidence (PR-Only), Post Full Spec Comment & Erase Worktree
 
 Using `references/provider-delivery.md` for `git.type` (`github` or `azure-devops`):
-1. Run `scripts/gate-check.sh branch --branch <branch-name>` and push the task branch to `origin`.
+1. Run `scripts/gate-check.sh branch --branch <branch-name>` and push the task branch to `origin` (verifying zero `.adf/` or evidence media files were staged or committed).
 2. Open the Pull Request (honoring `git.pr_draft_default` in `config/providers.yaml`).
-3. **Post the Full Spec, Findings & Things to Keep in Mind as a Comment on the PR** (when `specs.post_pr_comment: true` in `config/execution.yaml`), and clean up any expired completed local `.adf/context/tasks/` folders older than `specs.local_retention_days`:
+3. **If `visual_change: true`, attach Before / After screenshots & animation/short video directly to the PR (zero Git commits)**:
+   - **Azure DevOps (`git.type: azure-devops`)**:
+     1. Run:
+        ```text
+        <workspace>/.adf/venv/bin/python .agents/skills/deliver/scripts/attach_pr_visual_evidence.py --workspace <workspace> --task <task-id> --mode attach-ado --pr-id <pr-id> --json
+        ```
+     2. If `"status": "ATTACHED"`, update the PR description (`az repos pr update` or Azure DevOps MCP) with the returned `"pr_markdown"` so the `Before / After` images and video link(s) render directly on the PR Overview tab.
+     3. If `"status": "USER_ACTION_REQUIRED"`, try browser-tool upload if available; otherwise update the PR description with `"pr_markdown"` placeholders and **explicitly display `"user_notice"` to the user** so they can attach the local files themselves.
+   - **GitHub (`git.type: github`)**:
+     1. If an authenticated browser tool (e.g., Chrome DevTools MCP / Playwright signed into GitHub) is available, upload each file in `.adf/context/tasks/<task-id>/evidence/` via the PR description's file attachment input on the open PR page to obtain `https://github.com/user-attachments/assets/<uuid>` URLs, then run:
+        ```text
+        <workspace>/.adf/venv/bin/python .agents/skills/deliver/scripts/attach_pr_visual_evidence.py --workspace <workspace> --task <task-id> --mode record-urls --url <file>=<https-url> ... --json
+        ```
+        and update the PR body (`gh pr edit <num> --body ...` or GitHub MCP) with the rendered `"pr_markdown"`.
+     2. If **no authenticated browser tool is available**, run:
+        ```text
+        <workspace>/.adf/venv/bin/python .agents/skills/deliver/scripts/attach_pr_visual_evidence.py --workspace <workspace> --task <task-id> --mode fallback --reason "No authenticated browser tool available to upload GitHub user-attachments" --json
+        ```
+        ensure the PR body includes the `"pr_markdown"` drop-slots, and **explicitly inform the user** with clickable links to every file in `.adf/context/tasks/<task-id>/evidence/` so they can drag-and-drop them into the PR directly.
+4. **Post the Full Spec, Findings & Things to Keep in Mind as a Comment on the PR** (when `specs.post_pr_comment: true` in `config/execution.yaml`), and clean up any expired completed local `.adf/context/tasks/` folders older than `specs.local_retention_days`:
    ```text
    <workspace>/.adf/venv/bin/python .agents/skills/deliver/scripts/render_pr_spec_comment.py --workspace <workspace> --task <task-id> --prune-local --json
    ```
-4. **Erase the task's isolated `.adf/worktrees/<repo>/<task-id>` worktree** now that the branch is pushed and the full spec comment is live on the PR (keeping `.adf/context/tasks/<task-id>/` intact):
+5. **Erase the task's isolated `.adf/worktrees/<repo>/<task-id>` worktree** now that the branch is pushed and the full spec comment is live on the PR (keeping `.adf/context/tasks/<task-id>/` and its `evidence/` files intact so any manual drag-and-drop links remain available):
    ```text
    <workspace>/.adf/venv/bin/python .agents/skills/understand-and-plan/scripts/task_session.py cleanup-worktree --workspace <workspace> --task <task-id>
    ```
-5. Record the PR URL and head commit SHA in `progress.md` (frontmatter keys `pr_url` and `head_commit_sha`, which the read-only dashboard displays).
+6. Record the PR URL and head commit SHA in `progress.md` (frontmatter keys `pr_url` and `head_commit_sha`, which the read-only dashboard displays).
 
 ### Step 5 — Update Issue Tracker (`TASK DELIVERED AND READY FOR REVIEW`)
 
@@ -81,7 +105,7 @@ Using `references/provider-delivery.md` for `issue_tracker.type`:
 2. Post the delivery update comment to the issue tracker task.
 3. Transition the task status to `issue_tracker.statuses.ready_for_review` from `config/providers.yaml`.
 4. Set `progress.md` `current_phase: completed` and update `spec.md` (`task_stage: COMPLETED`, `tracker_status: "<ready_for_review>"` via `.agents/skills/understand-and-plan/scripts/task_session.py set-stage --workspace <workspace> --task <task-id> --stage COMPLETED --tracker-status "<ready_for_review>"`).
-5. Present the final summary to the user — including the PR link, planner status transition, context/doc alignment result, and **every autonomous or bypassed fix applied during the fix loop**.
+5. Present the final summary to the user — including the PR link, planner status transition, context/doc alignment result, **every autonomous or bypassed fix applied during the fix loop**, and (when `visual_evidence.pr_attachment_status == "USER_ACTION_REQUIRED"`) a **clear manual-attachment reminder with clickable local paths to `.adf/context/tasks/<task-id>/evidence/`**.
 
 ### Step 6 — Post-Deliver Changes & PR Review Feedback Loop *(with User-Approved Doc Erase or Re-Update)*
 

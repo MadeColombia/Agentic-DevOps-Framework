@@ -210,5 +210,29 @@ class HookTests(unittest.TestCase):
                 self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
 
+    def test_pre_commit_blocks_visual_evidence_media_while_allowing_product_assets(self):
+        """Reject committing captured task evidence screenshots/videos while allowing normal product images."""
+        ev_dir = self.workspace / ".adf" / "context" / "tasks" / "US-201" / "evidence"
+        ev_dir.mkdir(parents=True, exist_ok=True)
+        evidence_png = b"\x89PNG\r\n\x1a\nunique-task-before-screenshot-bytes"
+        (ev_dir / "before.png").write_bytes(evidence_png)
+
+        self.git(self.app, "checkout", "-B", "feature/US-201-ui", "main")
+        # Attempting to copy and commit the evidence screenshot into the repo must be blocked
+        (self.app / "screenshots_before.png").write_bytes(evidence_png)
+        self.git(self.app, "add", "screenshots_before.png")
+        blocked = self.git(self.app, "commit", "-m", "bad: commit evidence screenshot", check=False)
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("must never be committed", blocked.stderr)
+        self.git(self.app, "reset", "--hard", "HEAD")
+        (self.app / "screenshots_before.png").unlink(missing_ok=True)
+
+        # Normal product images with different bytes still commit cleanly
+        (self.app / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\nlegitimate-product-brand-logo")
+        self.git(self.app, "add", "logo.png")
+        allowed = self.git(self.app, "commit", "-m", "feat: add brand logo", check=False)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

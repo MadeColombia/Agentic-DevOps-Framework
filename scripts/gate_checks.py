@@ -3,6 +3,7 @@
 import argparse
 import os
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,9 @@ from yaml_config import load_mapping
 
 
 ROOT = Path(os.environ.get("ADF_FRAMEWORK_DIR", Path(__file__).resolve().parent.parent))
+VISUAL_KINDS = ("existing_ui", "new_ui", "animation_or_flow")
+DEFAULT_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+DEFAULT_MOTION_EXTENSIONS = (".gif", ".webp", ".mp4", ".webm", ".mov")
 
 
 def setting(config: dict, section: str, key: str, default: object) -> object:
@@ -41,9 +45,154 @@ def require_approval(data: dict, gate: str, actor: str) -> str:
     return approver.strip()
 
 
+def is_link(path: Path) -> bool:
+    """Detect symlinks and Windows reparse points without following them."""
+    try:
+        info = path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    attributes = getattr(info, "st_file_attributes", 0)
+    return stat.S_ISLNK(info.st_mode) or bool(
+        attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    )
+
+
+def normalize_ext_list(raw: object, default: tuple, label: str) -> tuple:
+    """Validate a configured list of lowercase file extensions."""
+    if raw is None:
+        return default
+    if not isinstance(raw, list) or not raw or not all(
+        isinstance(item, str) and item.startswith(".") and len(item) > 1 for item in raw
+    ):
+        raise ValueError(f"{label} must be a nonempty list of file extensions")
+    return tuple(item.lower() for item in raw)
+
+
+def validate_evidence_files(
+    evidence_dir: Path, raw_files: object, field_name: str, allowed_exts: tuple
+) -> list:
+    """Validate relative evidence file paths exist inside evidence_dir and are non-empty regular files."""
+    if raw_files is None:
+        return []
+    if not isinstance(raw_files, list) or not all(
+        isinstance(item, str) and item.strip() for item in raw_files
+    ):
+        raise ValueError(f"visual_evidence.{field_name} must be a list of relative file names")
+    resolved_files = []
+    for rel_raw in raw_files:
+        rel = Path(rel_raw.strip())
+        if rel.is_absolute() or ".." in rel.parts:
+            raise ValueError(f"visual_evidence.{field_name} contains unsafe path: {rel_raw}")
+        current = evidence_dir
+        for part in rel.parts:
+            current = current / part
+            if is_link(current):
+                raise ValueError(f"visual_evidence.{field_name} refuses symlinked path: {rel_raw}")
+        if not current.is_file():
+            raise ValueError(
+                f"visual_evidence.{field_name} file not found in {evidence_dir.name}/: {rel_raw}"
+            )
+        if current.stat().st_size <= 0:
+            raise ValueError(f"visual_evidence.{field_name} file is empty: {rel_raw}")
+        if current.suffix.lower() not in allowed_exts:
+            raise ValueError(
+                f"visual_evidence.{field_name} file {rel_raw!r} must use one of: {', '.join(allowed_exts)}"
+            )
+        resolved_files.append(rel.as_posix())
+    return resolved_files
+
+
+def check_visual_evidence(
+    evidence_cfg: dict, context: Path, task_id: str, progress: dict
+) -> None:
+    """Enforce Before/After screenshots and optional animation/video when visual_change is true."""
+    prog_visual = progress.get("visual_change", False)
+    if type(prog_visual) is not bool:
+        raise ValueError("progress.md visual_change must be a boolean")
+
+    spec_path = task_file(context, task_id, "spec.md")
+    spec: dict = {}
+    if spec_path.is_file() and not is_link(spec_path):
+        spec = load_mapping(spec_path, frontmatter=True)
+    spec_visual = spec.get("visual_change", False)
+    if type(spec_visual) is not bool:
+        raise ValueError("spec.md visual_change must be a boolean")
+    if spec_visual and "visual_change" in progress and not prog_visual:
+        raise ValueError("spec.md declares visual_change: true; progress.md cannot set visual_change: false")
+
+    if not (prog_visual or spec_visual):
+        return
+
+    visual_policy = evidence_cfg.get("visual", {})
+    if visual_policy is None:
+        visual_policy = {}
+    if not isinstance(visual_policy, dict):
+        raise ValueError("evidence.yaml visual section must be a mapping")
+    enforce = visual_policy.get("enforce_when_visual_change", True)
+    if type(enforce) is not bool:
+        raise ValueError("evidence.yaml visual.enforce_when_visual_change must be a boolean")
+    if not enforce:
+        return
+
+    subdir = visual_policy.get("evidence_subdir", "evidence")
+    if not isinstance(subdir, str) or not subdir.strip() or Path(subdir).is_absolute() or ".." in Path(subdir).parts:
+        raise ValueError("evidence.yaml visual.evidence_subdir must be a safe relative folder name")
+    image_exts = normalize_ext_list(
+        visual_policy.get("image_extensions"), DEFAULT_IMAGE_EXTENSIONS, "visual.image_extensions"
+    )
+    motion_exts = normalize_ext_list(
+        visual_policy.get("motion_extensions"), DEFAULT_MOTION_EXTENSIONS, "visual.motion_extensions"
+    )
+    all_visual_exts = tuple(dict.fromkeys((*image_exts, *motion_exts)))
+
+    raw_kind = progress.get("visual_change_kind") or spec.get("visual_change_kind") or "existing_ui"
+    if not isinstance(raw_kind, str) or raw_kind not in VISUAL_KINDS:
+        raise ValueError(
+            f"visual_change_kind must be one of {', '.join(VISUAL_KINDS)} when visual_change is true"
+        )
+
+    vis = progress.get("visual_evidence")
+    if not isinstance(vis, dict) or vis.get("captured") is not True:
+        raise ValueError(
+            "required visual evidence missing: capture Before/After UI screenshots (and video/animation if applicable) "
+            f"in .adf/context/tasks/{task_id}/{subdir}/ and set visual_evidence.captured: true"
+        )
+
+    no_prior_ui = vis.get("no_prior_ui", False)
+    if type(no_prior_ui) is not bool:
+        raise ValueError("visual_evidence.no_prior_ui must be a boolean")
+
+    task_dir = context / "tasks" / task_id
+    evidence_dir = task_dir / subdir
+    if is_link(evidence_dir) or not evidence_dir.is_dir():
+        raise ValueError(
+            f"visual evidence directory missing: expected gitignored {evidence_dir}"
+        )
+
+    before_files = validate_evidence_files(evidence_dir, vis.get("before_files"), "before_files", all_visual_exts)
+    after_files = validate_evidence_files(evidence_dir, vis.get("after_files"), "after_files", image_exts)
+    motion_files = validate_evidence_files(evidence_dir, vis.get("motion_files"), "motion_files", motion_exts)
+
+    if not after_files:
+        raise ValueError(
+            "visual_evidence.after_files must include at least one After screenshot when visual_change is true"
+        )
+    if raw_kind in ("existing_ui", "animation_or_flow") and not no_prior_ui and not before_files:
+        raise ValueError(
+            f"visual_evidence.before_files must include at least one Before baseline capture for {raw_kind} "
+            "(or set visual_change_kind: new_ui / visual_evidence.no_prior_ui: true for brand-new UI)"
+        )
+    if raw_kind == "animation_or_flow" and not motion_files:
+        raise ValueError(
+            "visual_evidence.motion_files must include at least one animation or short video "
+            "(.gif, .webp, .mp4, .webm, .mov) when visual_change_kind is animation_or_flow"
+        )
+
+
 def check_evidence(config: Path, context: Path, task_id: str, execution: dict) -> None:
-    """Validate all required evidence and any required manual testing."""
-    required = load_mapping(config / "evidence.yaml").get("required")
+    """Validate all required evidence, visual UI captures, and any required manual testing."""
+    evidence_cfg = load_mapping(config / "evidence.yaml")
+    required = evidence_cfg.get("required")
     if not isinstance(required, list) or not required or not all(
         isinstance(item, str) and item.strip() for item in required
     ):
@@ -77,6 +226,7 @@ def check_evidence(config: Path, context: Path, task_id: str, execution: dict) -
             else ""
         )
         raise ValueError(f"required evidence missing: {', '.join(missing)}{escalation}")
+    check_visual_evidence(evidence_cfg, context, task_id, progress)
     print(f"EVIDENCE CHECK PASS: task {task_id} satisfies all required evidence.")
 
 

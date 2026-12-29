@@ -24,5 +24,6 @@ fi
 "$PYTHON" "$ROOT_DIR/tests/test_orchestration_repos.py"
 "$PYTHON" "$ROOT_DIR/tests/test_task_session.py"
 "$PYTHON" "$ROOT_DIR/tests/test_render_pr_spec_comment.py"
+"$PYTHON" "$ROOT_DIR/tests/test_attach_pr_visual_evidence.py"
 "$PYTHON" "$ROOT_DIR/tests/test_dashboard.py"
 exec "$PYTHON" "$ROOT_DIR/tests/test_provision_python.py"

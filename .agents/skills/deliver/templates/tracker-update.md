@@ -19,7 +19,7 @@
 - **User Testing**: Not required / Passed
 
 #### Relevant Evidence
--
+- Visual evidence (when UI changed): Attached directly to the Pull Request (Before / After screenshots & motion capture)
 
 #### Documentation Changes / Links
 - None / Links to user-approved updated docs (full implementation spec & findings posted in PR comments)

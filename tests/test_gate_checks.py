@@ -243,5 +243,85 @@ class GateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
 
 
+    def test_visual_evidence_gate_enforces_before_after_and_motion(self):
+        """Require Before/After screenshots and motion media when visual_change is true."""
+        ev_dir = self.task / "evidence"
+        ev_dir.mkdir()
+        (ev_dir / "before.png").write_bytes(b"\x89PNG\r\n\x1a\nbefore")
+        (ev_dir / "after.png").write_bytes(b"\x89PNG\r\n\x1a\nafter")
+        (ev_dir / "demo.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42demo")
+
+        # spec.md says visual_change: true, progress.md tries to omit visual_evidence -> blocked
+        self.write_task("spec.md", 'approval_gate_1: APPROVED\napproved_by: "alice"\nvisual_change: true\nvisual_change_kind: existing_ui')
+        blocked = self.run_gate("evidence", "ADF-1")
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("visual evidence missing", blocked.stderr)
+
+        # progress.md explicitly disabling visual_change when spec.md enabled it -> blocked
+        self.write_task(
+            "progress.md",
+            'approval_gate_1: APPROVED\napproval_gate_2: APPROVED\ngate_2_approved_by: "alice"\n'
+            "user_testing_required: false\nvisual_change: false\nevidence:\n  tests_passed: true\n  lint_passed: true",
+        )
+        mismatch = self.run_gate("evidence", "ADF-1")
+        self.assertNotEqual(mismatch.returncode, 0)
+        self.assertIn("spec.md declares visual_change: true", mismatch.stderr)
+
+        # existing_ui without before_files -> blocked
+        self.write_task(
+            "progress.md",
+            'approval_gate_1: APPROVED\napproval_gate_2: APPROVED\ngate_2_approved_by: "alice"\n'
+            "user_testing_required: false\nvisual_change: true\nvisual_change_kind: existing_ui\n"
+            "visual_evidence:\n  captured: true\n  before_files: []\n  after_files: [after.png]\n"
+            "evidence:\n  tests_passed: true\n  lint_passed: true",
+        )
+        no_before = self.run_gate("evidence", "ADF-1")
+        self.assertNotEqual(no_before.returncode, 0)
+        self.assertIn("before_files", no_before.stderr)
+
+        # existing_ui with both before.png and after.png -> passes evidence and gate2
+        self.write_task(
+            "progress.md",
+            'approval_gate_1: APPROVED\napproval_gate_2: APPROVED\ngate_2_approved_by: "alice"\n'
+            "user_testing_required: false\nvisual_change: true\nvisual_change_kind: existing_ui\n"
+            "visual_evidence:\n  captured: true\n  before_files: [before.png]\n  after_files: [after.png]\n"
+            "evidence:\n  tests_passed: true\n  lint_passed: true",
+        )
+        self.assertEqual(self.run_gate("gate2", "ADF-1").returncode, 0)
+
+        # new_ui requires only after_files (no prior UI existed) -> passes
+        self.write_task("spec.md", 'approval_gate_1: APPROVED\napproved_by: "alice"\nvisual_change: true\nvisual_change_kind: new_ui')
+        self.write_task(
+            "progress.md",
+            'approval_gate_1: APPROVED\napproval_gate_2: APPROVED\ngate_2_approved_by: "alice"\n'
+            "user_testing_required: false\nvisual_change: true\nvisual_change_kind: new_ui\n"
+            "visual_evidence:\n  captured: true\n  before_files: []\n  after_files: [after.png]\n"
+            "evidence:\n  tests_passed: true\n  lint_passed: true",
+        )
+        self.assertEqual(self.run_gate("evidence", "ADF-1").returncode, 0)
+
+        # animation_or_flow requires motion_files as well -> blocked without motion, passes with demo.mp4
+        self.write_task("spec.md", 'approval_gate_1: APPROVED\napproved_by: "alice"\nvisual_change: true\nvisual_change_kind: animation_or_flow')
+        self.write_task(
+            "progress.md",
+            'approval_gate_1: APPROVED\napproval_gate_2: APPROVED\ngate_2_approved_by: "alice"\n'
+            "user_testing_required: false\nvisual_change: true\nvisual_change_kind: animation_or_flow\n"
+            "visual_evidence:\n  captured: true\n  before_files: [before.png]\n  after_files: [after.png]\n  motion_files: []\n"
+            "evidence:\n  tests_passed: true\n  lint_passed: true",
+        )
+        no_motion = self.run_gate("evidence", "ADF-1")
+        self.assertNotEqual(no_motion.returncode, 0)
+        self.assertIn("motion_files", no_motion.stderr)
+
+        self.write_task(
+            "progress.md",
+            'approval_gate_1: APPROVED\napproval_gate_2: APPROVED\ngate_2_approved_by: "alice"\n'
+            "user_testing_required: false\nvisual_change: true\nvisual_change_kind: animation_or_flow\n"
+            "visual_evidence:\n  captured: true\n  before_files: [before.png]\n  after_files: [after.png]\n  motion_files: [demo.mp4]\n"
+            "evidence:\n  tests_passed: true\n  lint_passed: true",
+        )
+        self.assertEqual(self.run_gate("gate2", "ADF-1").returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

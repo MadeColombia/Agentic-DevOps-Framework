@@ -10,6 +10,16 @@ fix_loop_bypassed: false
 fix_loop_bypass_approved_by: ""
 user_testing_required: false
 user_testing_status: NOT_REQUIRED # NOT_REQUIRED | PENDING | PASSED | FAILED
+visual_change: false
+visual_change_kind: none # none | existing_ui | new_ui | animation_or_flow
+visual_evidence:
+  captured: false
+  no_prior_ui: false
+  before_files: [] # relative filenames inside .adf/context/tasks/<id>/evidence/ (NEVER committed to Git)
+  after_files: []  # relative filenames inside .adf/context/tasks/<id>/evidence/
+  motion_files: [] # animated .gif/.webp or short .mp4/.webm/.mov when animation/interaction changed
+  pr_attachment_status: NOT_APPLICABLE # NOT_APPLICABLE | PENDING | ATTACHED | USER_ACTION_REQUIRED
+  pr_media_urls: {}
 approval_gate_1: PENDING # PENDING | APPROVED
 approval_gate_2: PENDING # PENDING | APPROVED
 gate_2_approved_by: ""
@@ -48,6 +58,12 @@ optional_evidence:
 | Lint | | Pass / Fail / Skipped | | |
 | Tests | | Pass / Fail / Skipped | | |
 | Build | | Pass / Fail / Skipped | | |
+
+## Visual Evidence (Before / After / Motion) *(when `visual_change: true` — stored in `.adf/context/tasks/{{task_id}}/evidence/`, NEVER committed to Git)*
+
+| View / Flow | Before File (Baseline) | After File (Updated) | Animation / Video *(if motion/flow)* | PR Attachment Status / URL |
+|---|---|---|---|---|
+| | | | | |
 
 ## User Testing *(when `user_testing_required: true`)*
 - **Environment**:

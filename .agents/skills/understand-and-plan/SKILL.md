@@ -89,19 +89,22 @@ Consult `references/readiness-and-on-hold.md` and evaluate strictly whether any 
 
 ### Step 5 — Complete the Single Implementation Spec (`spec.md`)
 
-1. Inspect the target repository inside its isolated worktree (`worktree_path` from `spec.md`): repo instructions (`AGENTS.md`, `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`), PR template, configured `install` / `lint` / `test` / `build` commands, and relevant source/test files.
-2. Update the **existing** `.adf/context/tasks/<task-id>/spec.md` (using `templates/spec.md` sections — never creating a second spec file), setting `task_stage: AWAITING_GATE_1` and keeping `approval_gate_1: PENDING`.
+1. Inspect the target repository inside its isolated worktree (`worktree_path` from `spec.md`): repo instructions (`AGENTS.md`, `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`), PR template, configured `install` / `lint` / `test` / `build` (and optional `dev` / `preview_url`) commands, and relevant source/test files.
+2. Determine whether the task involves any **visual or UI change** (layout, styling, component states, animations, transitions, or multi-step UI flows):
+   - Set `visual_change: true` and `visual_change_kind` (`existing_ui`, `new_ui`, or `animation_or_flow`; otherwise `false` / `none`) in `spec.md`.
+   - Document in `## Testing Approach` which `Before` baseline view(s), `After` view(s), and animation/short video (`.gif`/`.webp` or `.mp4`/`.webm`) will be captured into gitignored `.adf/context/tasks/<task-id>/evidence/` (never committed to Git).
+3. Update the **existing** `.adf/context/tasks/<task-id>/spec.md` (using `templates/spec.md` sections — never creating a second spec file), setting `task_stage: AWAITING_GATE_1` and keeping `approval_gate_1: PENDING`.
 
 ### Step 6 — Approval Gate 1 & Automatic Continuation Into `develop-and-validate`
 
 1. Present the plan clearly to the user:
    - **What** is going to change and **Why**
    - **Proposed implementation** and **Impacted components / files**
-   - **Testing approach** (automated checks + whether manual user testing is required)
+   - **Testing approach** (automated checks, whether manual user testing is required, and planned **Before / After / animation or video visual evidence** when `visual_change: true`)
    - **Active branch & isolated worktree path** (already prepared)
 2. Ask for explicit approval. **STOP and wait.** (If edits are requested, update `spec.md` in place and re-present.)
 3. As soon as the user approves:
    - Update `spec.md`: `approval_gate_1: APPROVED`, `approved_by: "<user>"`, `approved_at: "<ISO-8601 UTC>"`, `task_stage: IN_DEVELOPMENT`.
-   - Create or update `.adf/context/tasks/<task-id>/progress.md` from `.agents/skills/develop-and-validate/templates/progress.md` (`approval_gate_1: APPROVED`, `repo`, `branch`, `worktree_path`, `user_testing_required`, `current_phase: develop-and-validate`, and Gate 1 row in **Approval & Audit Log**).
+   - Create or update `.adf/context/tasks/<task-id>/progress.md` from `.agents/skills/develop-and-validate/templates/progress.md` (`approval_gate_1: APPROVED`, `repo`, `branch`, `worktree_path`, `user_testing_required`, `visual_change`, `visual_change_kind`, `current_phase: develop-and-validate`, and Gate 1 row in **Approval & Audit Log**).
    - Run `scripts/gate-check.sh gate1 <task-id>` to confirm Gate 1 passes.
    - **Immediately continue into `develop-and-validate`** in the same turn without waiting for another prompt.

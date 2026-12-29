@@ -15,6 +15,7 @@ Use this skill immediately **after** Approval Gate 1 passes in `understand-and-p
 - **Fix failures autonomously up to `fix_loop.max_attempts` (default `5`)**: Do **not** interrupt the user on attempts `1..max_attempts` for lint/test/build bugs inside the approved `spec.md` scope — diagnose root causes and fix them autonomously (never suppressing checks or skipping tests). Only pause early if a fix requires changing the approved `spec.md` design.
 - **Ask & support bypass when `max_attempts` is reached**: When `fix_attempts` reaches `max_attempts` (default `5`), pause, explain every attempt, and ask the user what they think and whether to keep going. If the user says to keep going, record `fix_loop_bypassed: true` + `fix_loop_bypass_approved_by` in `progress.md` to bypass the attempt cap and finish fixing.
 - **Never claim evidence passes without running the commands** and recording real output (and every autonomous fix applied) in `progress.md`.
+- **Capture Before & After visual evidence on UI changes — NEVER commit media to Git**: Whenever `visual_change: true`, capture `Before` baseline screenshot(s) **before** modifying existing UI code, and `After` screenshot(s) (plus an animated `.gif`/`.webp` or short `.mp4`/`.webm` video when an animation, transition, or multi-step UI interaction changed) once green. Store all captures strictly inside gitignored `.adf/context/tasks/<task-id>/evidence/` — `pre-commit` blocks committing evidence media into the repo.
 
 ## Procedure
 
@@ -28,11 +29,14 @@ Use this skill immediately **after** Approval Gate 1 passes in `understand-and-p
 4. Run `scripts/gate-check.sh branch --branch <branch-name>` to confirm branch safety.
 5. Ensure the planner ticket is in `issue_tracker.statuses.in_progress`, `spec.md` has `task_stage: IN_DEVELOPMENT`, and `progress.md` has `current_phase: develop-and-validate`, `repo`, `branch`, and `worktree_path`.
 
-### Step 2 — Implement Solution & Automated Validation
+### Step 2 — Capture "Before" Visual Baseline (UI Tasks), Implement Solution & Automated Validation
 
-1. Work inside the task's isolated worktree (`worktree_path`), strictly following `spec.md` and the target repo's coding standards.
-2. Add or update automated tests covering every acceptance criterion in `context.md` (including edge cases).
-3. Run the repo's configured validation commands from `config/repos.yaml` (`install` if needed, `lint`, `test`, `build`). Do not invent commands when `repos.yaml` defines them.
+1. **If `visual_change: true` and `visual_change_kind` is `existing_ui` or `animation_or_flow`** (unless brand-new UI with `no_prior_ui: true`):
+   - **Before modifying product UI code**, boot/render the baseline UI inside the isolated worktree (using `commands.dev` / `preview_url` from `config/repos.yaml` or the project's dev/storybook/test preview) and capture `before-*.png` screenshot(s) (and a baseline clip if comparing motion) into `.adf/context/tasks/<task-id>/evidence/` via your browser / screenshot tool (Chrome DevTools MCP, Playwright, etc.).
+   - Never stage or commit files from `.adf/context/tasks/<task-id>/evidence/` into the repository.
+2. Work inside the task's isolated worktree (`worktree_path`), strictly following `spec.md` and the target repo's coding standards.
+3. Add or update automated tests covering every acceptance criterion in `context.md` (including edge cases).
+4. Run the repo's configured validation commands from `config/repos.yaml` (`install` if needed, `lint`, `test`, `build`). Do not invent commands when `repos.yaml` defines them.
 
 ### Step 3 — Autonomous Root-Cause Fix Loop (`max_attempts: 5` + User-Approved Bypass)
 
@@ -56,11 +60,15 @@ Once automated validation is green:
 1. **Context & Spec Alignment Check**:
    - Compare all implemented changes (including any autonomous fixes applied) against `.adf/context/tasks/<task-id>/context.md`, `.adf/context/tasks/<task-id>/spec.md`, and the target repo's uploaded `<context_dir>/` (`repo-context.md` / existing docs).
    - Verify the implementation aligns with the documented requirements and technical/business context. If substantial technical discoveries or user-approved adjustments occurred during development, update `.adf/context/tasks/<task-id>/context.md` (and `spec.md`) now and note any repo-wide context changes for `deliver`.
-2. **Local Commit(s) on Task Branch**:
-   - Stage and create clean local Conventional Commit(s) inside the isolated worktree on `<branch-name>` (never pushing to `origin` until Approval Gate 2 in `deliver`).
-3. **Update `progress.md`**:
-   - Fill **Implementation Summary**, **Files / Components Changed**, **Acceptance Criteria to Evidence Map**, **Validation & Test Results**, **Fix Loop Log** (recording every autonomous/bypassed fix so it can be reported clearly to the user at the end), and **Known Limitations**.
-   - Update frontmatter booleans (`evidence.tests_passed`, `evidence.lint_passed`, `evidence.acceptance_criteria_checked`, plus `optional_evidence`).
+2. **Capture "After" & Motion Visual Evidence (when `visual_change: true`)**:
+   - Render the updated UI at the exact same viewport/state(s) as the baseline and save `after-*.png` screenshot(s) into `.adf/context/tasks/<task-id>/evidence/`.
+   - When `visual_change_kind: animation_or_flow` (or whenever an animation, transition, or multi-step UI interaction changed), also capture an animated `.gif`/`.webp` or short `.mp4`/`.webm` video in `.adf/context/tasks/<task-id>/evidence/`.
+   - Keep all evidence media strictly inside `.adf/context/tasks/<task-id>/evidence/` (gitignored — never committed to the task branch).
+3. **Local Commit(s) on Task Branch**:
+   - Stage and create clean local Conventional Commit(s) inside the isolated worktree on `<branch-name>` for product/test changes only (never committing `.adf/context/` or visual evidence files, and never pushing to `origin` until Approval Gate 2 in `deliver`).
+4. **Update `progress.md`**:
+   - Fill **Implementation Summary**, **Files / Components Changed**, **Acceptance Criteria to Evidence Map**, **Validation & Test Results**, **Visual Evidence (Before / After / Motion)** (when `visual_change: true`), **Fix Loop Log** (recording every autonomous/bypassed fix so it can be reported clearly to the user at the end), and **Known Limitations**.
+   - Update frontmatter booleans (`evidence.tests_passed`, `evidence.lint_passed`, `evidence.acceptance_criteria_checked`, `visual_evidence.captured`, `visual_evidence.before_files`, `visual_evidence.after_files`, `visual_evidence.motion_files`, plus `optional_evidence`).
 
 ### Step 5 — Optional Manual User Testing
 

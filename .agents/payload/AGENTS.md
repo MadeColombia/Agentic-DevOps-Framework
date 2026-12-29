@@ -18,3 +18,4 @@ Task (Jira) -> in progress + isolated worktree -> gather context -> plan (`spec.
 - Never change code before the user approves the plan.
 - No automatic deployments.
 - Never store passwords or tokens in `context/` or `config/`.
+- Never commit visual evidence (screenshots, animations, videos) into the repo — keep captures in `.adf/context/tasks/<id>/evidence/` and attach them directly to the PR (informing the user to attach manually whenever automatic upload is unavailable).

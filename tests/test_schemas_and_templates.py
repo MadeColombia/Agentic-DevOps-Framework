@@ -15,12 +15,16 @@ class SchemaAndTemplateTests(unittest.TestCase):
     """Check configuration and handoff contracts without requiring Ruby."""
 
     def test_evidence_configuration(self):
-        """Require nonempty evidence names and an optional evidence list."""
+        """Require nonempty evidence names, visual capture rules, and an optional evidence list."""
         evidence = load_mapping(ROOT / "config" / "evidence.yaml")
         self.assertIsInstance(evidence.get("required"), list)
         self.assertTrue(evidence["required"])
         self.assertTrue(all(isinstance(value, str) and value for value in evidence["required"]))
         self.assertIsInstance(evidence.get("optional"), list)
+        self.assertIsInstance(evidence.get("visual"), dict)
+        self.assertIs(evidence["visual"].get("enforce_when_visual_change"), True)
+        self.assertIn(".png", evidence["visual"].get("image_extensions", []))
+        self.assertIn(".mp4", evidence["visual"].get("motion_extensions", []))
 
     def test_provider_configuration(self):
         """Validate provider keys without imposing a team-wide runtime."""
@@ -93,15 +97,21 @@ class SchemaAndTemplateTests(unittest.TestCase):
         spec = load_mapping(base / "understand-and-plan" / "templates" / "spec.md", frontmatter=True)
         self.assertTrue({
             "task_id", "title", "repo", "base_branch", "branch_name",
+            "visual_change", "visual_change_kind",
             "approval_gate_1", "approved_by", "approved_at",
         } <= spec.keys())
         self.assertEqual(spec["approval_gate_1"], "PENDING")
+        self.assertIs(spec["visual_change"], False)
         progress = load_mapping(base / "develop-and-validate" / "templates" / "progress.md", frontmatter=True)
         self.assertTrue({
             "task_id", "repo", "branch", "worktree_path", "current_phase", "fix_attempts",
-            "user_testing_required", "user_testing_status", "approval_gate_1", "approval_gate_2",
+            "user_testing_required", "user_testing_status",
+            "visual_change", "visual_change_kind", "visual_evidence",
+            "approval_gate_1", "approval_gate_2",
             "pr_url", "head_commit_sha", "evidence",
         } <= progress.keys())
+        self.assertIs(progress["visual_change"], False)
+        self.assertIsInstance(progress["visual_evidence"], dict)
         self.assertEqual(progress["approval_gate_1"], "PENDING")
         self.assertEqual(progress["approval_gate_2"], "PENDING")
         evidence = load_mapping(ROOT / "config" / "evidence.yaml")

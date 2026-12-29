@@ -1,4 +1,4 @@
-# Evidence collected across phases (recorded in context/tasks/<id>/progress.md)
+# Evidence collected across phases (recorded in .adf/context/tasks/<id>/progress.md)
 # and verified before delivery (Phase 4).
 
 # Required evidence that must be present before opening a PR.
@@ -7,8 +7,29 @@ required:
   - lint_passed
   - acceptance_criteria_checked
 
+# Conditional visual / UI change evidence (enforced automatically by check-evidence.sh
+# and gate2 whenever visual_change: true in spec.md or progress.md).
+# Media files are stored strictly inside gitignored .adf/context/tasks/<id>/evidence/,
+# attached directly to the PR, and NEVER committed to Git.
+visual:
+  enforce_when_visual_change: true
+  evidence_subdir: "evidence"
+  image_extensions:
+    - ".png"
+    - ".jpg"
+    - ".jpeg"
+    - ".webp"
+    - ".gif"
+  motion_extensions:
+    - ".gif"
+    - ".webp"
+    - ".mp4"
+    - ".webm"
+    - ".mov"
+
 # Optional evidence collected for extra context when relevant to the task.
 optional:
   - edge_case_testing_results
   - peer_review_feedback
   - performance_benchmark
+  - visual_evidence

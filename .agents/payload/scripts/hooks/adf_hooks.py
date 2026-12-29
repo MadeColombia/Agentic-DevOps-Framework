@@ -1,6 +1,7 @@
 """Git and Claude Code policy hooks that enforce branch protection and approval gates."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -10,6 +11,8 @@ from pathlib import Path
 
 
 TASK_PATTERN = re.compile(r"[A-Z][A-Z0-9]+-[0-9]+")
+VISUAL_MEDIA_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".webm", ".mov")
+STAGE_ADF_PATTERN = re.compile(r"(^|[;&|]\s*)git\s+add\b[^;&|]*(?:^|\s|[\"'])\.adf(?:/|\b)", re.IGNORECASE)
 DEPLOY_PATTERN = re.compile(
     r"(^|[;&|]\s*)(terraform\s+apply|kubectl\s+apply|firebase\s+deploy|helm\s+upgrade|gh\s+release\s+create)\b",
     re.IGNORECASE,
@@ -80,9 +83,72 @@ def check_branch_and_task(framework, branch, evidence):
         raise HookBlocked(f'ADF_REQUIRE_GATE1=1 but no task ID found in ADF_TASK_ID or branch "{branch}"')
 
 
+def task_evidence_hashes(framework, task):
+    """Return SHA-256 digests of local visual evidence files so they can never be committed to Git."""
+    hashes = {}
+    if not task or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", task):
+        return hashes
+    evidence_dir = framework.context / "tasks" / task / "evidence"
+    if not evidence_dir.is_dir() or evidence_dir.is_symlink():
+        return hashes
+    for item in evidence_dir.rglob("*"):
+        if item.is_file() and not item.is_symlink():
+            try:
+                data = item.read_bytes()
+            except OSError:
+                continue
+            if data:
+                hashes[hashlib.sha256(data).hexdigest()] = item.name
+    return hashes
+
+
+def check_staged_no_evidence_artifacts(framework, branch):
+    """Reject staged .adf/ files and any visual evidence media copied from .adf/context/tasks/<id>/evidence/."""
+    staged = subprocess.run(
+        ["git", "diff", "--cached", "--name-only", "-z"],
+        capture_output=True,
+        check=False,
+    )
+    if staged.returncode != 0 or not staged.stdout:
+        return
+    paths = [
+        raw.decode("utf-8", errors="replace").replace("\\", "/")
+        for raw in staged.stdout.split(b"\x00")
+        if raw
+    ]
+    for rel in paths:
+        if rel == ".adf" or rel.startswith(".adf/") or "/.adf/" in rel:
+            raise HookBlocked(
+                f'refusing to commit local framework artifact "{rel}"; '
+                "task specs and visual evidence must never be committed to Git"
+            )
+
+    task = detect_task(branch)
+    evidence_hashes = task_evidence_hashes(framework, task)
+    if not evidence_hashes:
+        return
+    for rel in paths:
+        if Path(rel).suffix.lower() not in VISUAL_MEDIA_EXTS:
+            continue
+        blob = subprocess.run(
+            ["git", "show", f":{rel}"],
+            capture_output=True,
+            check=False,
+        )
+        if blob.returncode == 0 and blob.stdout:
+            digest = hashlib.sha256(blob.stdout).hexdigest()
+            if digest in evidence_hashes:
+                raise HookBlocked(
+                    f'visual evidence file "{rel}" (matches {evidence_hashes[digest]}) must never be committed '
+                    f"to Git; keep it in .adf/context/tasks/{task}/evidence/ and attach it directly to the PR"
+                )
+
+
 def pre_commit(framework):
-    """Enforce branch protection and Approval Gate 1 before a commit."""
-    check_branch_and_task(framework, current_branch(), evidence=False)
+    """Enforce branch protection, Approval Gate 1, and zero-commit visual evidence before a commit."""
+    branch = current_branch()
+    check_branch_and_task(framework, branch, evidence=False)
+    check_staged_no_evidence_artifacts(framework, branch)
 
 
 def pre_push(framework):
@@ -129,6 +195,8 @@ def claude_pre_tool_use(framework):
             raise HookBlocked("automatic deployments are disabled by config/execution.yaml")
         if PROTECTED_PUSH_PATTERN.search(command):
             raise HookBlocked("direct or force pushes to protected branches are forbidden")
+        if STAGE_ADF_PATTERN.search(command):
+            raise HookBlocked(".adf/ files and visual evidence must never be staged or committed to Git")
         if PULL_REQUEST_PATTERN.search(command):
             task = detect_task(current_branch())
             if task:
